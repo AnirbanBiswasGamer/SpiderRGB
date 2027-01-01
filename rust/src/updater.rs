@@ -61,30 +61,13 @@ pub fn is_newer_version(current: &str, candidate: &str) -> bool {
     }
 }
 
-/// Checks GitHub Releases for a newer non-probe `SpiderRGB.exe` release using Windows built-in `curl.exe`.
-/// Adds zero TLS/HTTP crate bloat to the binary.
+/// Checks GitHub Releases for a newer non-probe `SpiderRGB.exe` release.
+/// Tries Windows built-in `curl.exe --ssl-no-revoke` first (avoids Schannel CRL failures),
+/// and falls back to PowerShell `Invoke-RestMethod` (respects system proxy & TLS 1.2/1.3).
 pub fn check_for_update(current_version: &str) -> Result<Option<UpdateInfo>, String> {
-    let out = Command::new("curl.exe")
-        .args([
-            "-fsSL",
-            "--max-time",
-            "8",
-            "-H",
-            "Accept: application/vnd.github+json",
-            "-H",
-            "User-Agent: SpiderRGB-Updater",
-            RELEASES_API_URL,
-        ])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-        .map_err(|e| format!("Could not launch curl.exe: {e}"))?;
-
-    if !out.status.success() {
-        return Err("Update check failed (offline or GitHub unreachable).".into());
-    }
-
+    let body = fetch_releases_json()?;
     let releases: Vec<GhRelease> =
-        serde_json::from_slice(&out.stdout).map_err(|e| format!("Invalid update response: {e}"))?;
+        serde_json::from_slice(&body).map_err(|e| format!("Invalid update response: {e}"))?;
 
     let mut best: Option<(UpdateInfo, (u32, u32, u32))> = None;
     for rel in releases {
@@ -129,6 +112,60 @@ pub fn check_for_update(current_version: &str) -> Result<Option<UpdateInfo>, Str
     Ok(best.map(|(info, _)| info))
 }
 
+fn fetch_releases_json() -> Result<Vec<u8>, String> {
+    let curl_err = match Command::new("curl.exe")
+        .args([
+            "-fsSL",
+            "--ssl-no-revoke",
+            "--max-time",
+            "12",
+            "-H",
+            "Accept: application/vnd.github+json",
+            "-H",
+            "User-Agent: SpiderRGB-Updater",
+            RELEASES_API_URL,
+        ])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    {
+        Ok(out) if out.status.success() && !out.stdout.is_empty() => return Ok(out.stdout),
+        Ok(out) => String::from_utf8_lossy(&out.stderr).trim().to_string(),
+        Err(e) => e.to_string(),
+    };
+
+    let ps_cmd = format!(
+        "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; \
+         $ProgressPreference = 'SilentlyContinue'; \
+         Invoke-WebRequest -UseBasicParsing -TimeoutSec 12 \
+         -Headers @{{'Accept'='application/vnd.github+json';'User-Agent'='SpiderRGB-Updater'}} \
+         -Uri '{}' | Select-Object -ExpandProperty Content",
+        RELEASES_API_URL
+    );
+    match Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &ps_cmd])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    {
+        Ok(out) if out.status.success() && !out.stdout.is_empty() => Ok(out.stdout),
+        Ok(out) => {
+            let ps_err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+            let detail = if !curl_err.is_empty() {
+                curl_err
+            } else if !ps_err.is_empty() {
+                ps_err
+            } else {
+                "offline or GitHub unreachable".into()
+            };
+            let short: String = detail.lines().next().unwrap_or("request failed").chars().take(72).collect();
+            Err(format!("Update check failed: {short}"))
+        }
+        Err(_) => {
+            let short: String = curl_err.lines().next().unwrap_or("request failed").chars().take(72).collect();
+            Err(format!("Update check failed: {short}"))
+        }
+    }
+}
+
 /// Downloads the updated `SpiderRGB.exe` to a staging file beside the current executable,
 /// verifies the PE header (`MZ`) and minimum size, then schedules a self-replacing restart.
 pub fn download_and_launch_updater(info: &UpdateInfo) -> Result<(), String> {
@@ -139,9 +176,10 @@ pub fn download_and_launch_updater(info: &UpdateInfo) -> Result<(), String> {
     let new_path = dir.join("SpiderRGB.exe.new");
     let bak_path = dir.join("SpiderRGB.exe.bak");
 
-    let out = Command::new("curl.exe")
+    let curl_ok = Command::new("curl.exe")
         .args([
             "-fsSL",
+            "--ssl-no-revoke",
             "--max-time",
             "60",
             "-H",
@@ -152,11 +190,28 @@ pub fn download_and_launch_updater(info: &UpdateInfo) -> Result<(), String> {
         ])
         .creation_flags(CREATE_NO_WINDOW)
         .output()
-        .map_err(|e| format!("Download launch failed: {e}"))?;
+        .is_ok_and(|o| o.status.success());
 
-    if !out.status.success() {
+    if !curl_ok {
         let _ = fs::remove_file(&new_path);
-        return Err("Download failed. Check your connection and try again.".into());
+        let ps_dl = format!(
+            "[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; \
+             $ProgressPreference = 'SilentlyContinue'; \
+             Invoke-WebRequest -UseBasicParsing -TimeoutSec 60 \
+             -Headers @{{'User-Agent'='SpiderRGB-Updater'}} \
+             -Uri '{}' -OutFile '{}'",
+            info.download_url.replace('\'', "''"),
+            new_path.to_string_lossy().replace('\'', "''")
+        );
+        let ps_ok = Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &ps_dl])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .is_ok_and(|o| o.status.success());
+        if !ps_ok {
+            let _ = fs::remove_file(&new_path);
+            return Err("Download failed. Check your connection and try again.".into());
+        }
     }
 
     validate_downloaded_pe(&new_path)?;

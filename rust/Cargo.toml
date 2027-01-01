@@ -9,6 +9,10 @@ description = "Lightweight native Rust RGB controller with universal light strip
 name = "SpiderRGB"
 path = "src/main.rs"
 
+[[bin]]
+name = "SpiderRGB-Probe"
+path = "src/probe_main.rs"
+
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

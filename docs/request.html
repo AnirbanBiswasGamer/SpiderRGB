@@ -37,15 +37,19 @@
       <div class="eyebrow">Community hardware requests</div>
       <h1>Request Device Support</h1>
       <p>
-        Run a passive scan, drop your sanitized <code>spiderrgb_probe.json</code> below, and open a pre-filled GitHub issue. No usernames, file paths, or serial numbers are ever collected.
+        Run the tiny standalone <strong>SpiderRGB Probe</strong> tool, drop your sanitized <code>spiderrgb_probe.json</code> below, and open a pre-filled GitHub issue. No usernames, file paths, or serial numbers are ever collected.
       </p>
+      <div class="hero-actions" style="justify-content:flex-start; margin-top:20px;">
+        <a class="btn btn-primary" href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases/tag/probe-v1.0.0" target="_blank" rel="noopener">↓ Download SpiderRGB-Probe.exe</a>
+        <a class="btn" href="#tutorial">How to probe tutorial</a>
+      </div>
     </section>
 
     <section class="grid-3">
       <div class="card">
         <span class="pill pill-green">Step 1</span>
-        <h3 class="mt-2">Run passive probe</h3>
-        <p class="mt-2" style="color:var(--sub); font-size:0.9rem;">Run <code>SpiderRGB.exe --probe</code> or click <strong>Export report</strong> inside Help &amp; diagnostics.</p>
+        <h3 class="mt-2">Download &amp; run Probe</h3>
+        <p class="mt-2" style="color:var(--sub); font-size:0.9rem;">Double-click <code>SpiderRGB-Probe.exe</code> (or run <code>SpiderRGB.exe --probe</code>). Zero lighting writes.</p>
       </div>
       <div class="card">
         <span class="pill pill-green">Step 2</span>
@@ -56,6 +60,64 @@
         <span class="pill pill-green">Step 3</span>
         <h3 class="mt-2">Submit to GitHub</h3>
         <p class="mt-2" style="color:var(--sub); font-size:0.9rem;">Click once to open a pre-filled <code>hardware</code> request issue with your sanitized report.</p>
+      </div>
+    </section>
+
+    <section id="tutorial" class="mt-3">
+      <div class="card">
+        <div class="eyebrow">Step-by-step tutorial</div>
+        <h2 style="font-size:1.5rem; letter-spacing:-0.025em; margin-bottom:10px;">How to probe your hardware</h2>
+        <p style="color:var(--sub); font-size:0.92rem; margin-bottom:18px;">
+          The probe is 100% passive — it never changes your LEDs, writes to flash memory, or installs any drivers. Choose whichever method is easiest:
+        </p>
+
+        <div class="grid-3">
+          <div style="background:#0d100f; border:1px solid var(--border); border-radius:10px; padding:16px;">
+            <span class="pill pill-green">Option A · Easiest</span>
+            <h3 class="mt-2" style="font-size:0.98rem;">Standalone Probe app</h3>
+            <p class="mt-2" style="color:var(--sub); font-size:0.86rem;">
+              1. Download <code>SpiderRGB-Probe.exe</code> from the <a href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases/tag/probe-v1.0.0" target="_blank" rel="noopener" style="color:var(--green); text-decoration:underline;">Probe release</a>.<br />
+              2. Double-click it. (If Windows SmartScreen warns, click <strong>More info → Run anyway</strong>.)<br />
+              3. Wait 1–2 seconds for the scan to finish and press Enter.<br />
+              4. You'll see <code>spiderrgb_probe.json</code> right beside the EXE.
+            </p>
+          </div>
+          <div style="background:#0d100f; border:1px solid var(--border); border-radius:10px; padding:16px;">
+            <span class="pill pill-blue">Option B · CLI</span>
+            <h3 class="mt-2" style="font-size:0.98rem;">Command line flag</h3>
+            <p class="mt-2" style="color:var(--sub); font-size:0.86rem;">
+              Already have <code>SpiderRGB.exe</code>? Run this in PowerShell or CMD from the same folder:
+            </p>
+            <pre class="mt-2" style="font-size:0.8rem;">.\SpiderRGB.exe --probe</pre>
+            <p class="mt-2" style="color:var(--sub); font-size:0.84rem;">
+              It writes <code>spiderrgb_probe.json</code> silently without opening the UI.
+            </p>
+          </div>
+          <div style="background:#0d100f; border:1px solid var(--border); border-radius:10px; padding:16px;">
+            <span class="pill pill-muted">Option C · Inside App</span>
+            <h3 class="mt-2" style="font-size:0.98rem;">From Diagnostics</h3>
+            <p class="mt-2" style="color:var(--sub); font-size:0.86rem;">
+              1. Open <code>SpiderRGB.exe</code>.<br />
+              2. Click the yellow gauge icon (<strong>Diagnostics</strong>) in the top-right.<br />
+              3. Click <strong>Export report</strong>.<br />
+              4. Both <code>spiderrgb_diag.txt</code> and <code>spiderrgb_probe.json</code> are saved beside the EXE.
+            </p>
+          </div>
+        </div>
+
+        <details class="legend mt-3">
+          <summary>What data is inside spiderrgb_probe.json?</summary>
+          <div class="legend-grid">
+            <div class="legend-item">
+              <span class="pill pill-green">Included</span>
+              <span>Windows version, motherboard model, GPU model, NvAPI status, USB VID:PID, HID usage page &amp; report lengths</span>
+            </div>
+            <div class="legend-item">
+              <span class="pill pill-red">Excluded</span>
+              <span>Never collects Windows username, PC name, file paths, IP address, serial numbers, or personal files</span>
+            </div>
+          </div>
+        </details>
       </div>
     </section>
 

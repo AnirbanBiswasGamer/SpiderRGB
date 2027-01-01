@@ -340,6 +340,9 @@ enum HitId {
     AutoUpdateToggle,
     CheckUpdateBtn,
     ApplyUpdateBtn,
+    ShowChangelogBtn,
+    ChangelogCloseBtn,
+    ChangelogBackdrop,
     // Dropdown
     DropdownItem(usize),
     // Setup Wizard Modal
@@ -526,6 +529,7 @@ pub struct AppState {
     timer_interval_ms: u32,
     start_minimized: bool,
     update_state: Arc<Mutex<UpdateUiState>>,
+    changelog_modal: Option<(String, String)>,
 }
 
 fn c4(t: (u8, u8, u8, f32)) -> D2D1_COLOR_F {
@@ -706,6 +710,7 @@ impl AppState {
             timer_interval_ms: 0,
             start_minimized,
             update_state: Arc::new(Mutex::new(UpdateUiState::default())),
+            changelog_modal: None,
         });
 
         unsafe {
@@ -728,8 +733,23 @@ impl AppState {
             state.set_timer_rate(33);
         }
         #[cfg(not(test))]
-        if state.engine.snapshot_state().auto_update_check {
-            state.spawn_update_check(true);
+        {
+            if let Some(txt) = crate::updater::take_pending_changelog() {
+                state.changelog_modal = Some((format!("What's new in v{}", env!("CARGO_PKG_VERSION")), txt));
+            } else {
+                let prev = state.engine.snapshot_state().last_seen_version;
+                if let Some(p) = prev.as_deref()
+                    && crate::updater::is_newer_version(p, env!("CARGO_PKG_VERSION"))
+                {
+                    state.changelog_modal = Some((
+                        format!("What's new in v{}", env!("CARGO_PKG_VERSION")),
+                        crate::updater::CURRENT_VERSION_CHANGELOG.to_string(),
+                    ));
+                }
+            }
+            if state.engine.snapshot_state().auto_update_check {
+                state.spawn_update_check(true);
+            }
         }
         state.update_tray_tooltip();
         state
@@ -1330,6 +1350,7 @@ impl AppState {
 
         self.render_discovery_overlay(&rt, &br, &st, &ctrls, &zones);
         self.render_new_profile_overlay(&rt, &br);
+        self.render_changelog_overlay(&rt, &br);
         self.render_wizard_overlay(&rt, &br);
         self.render_dropdown_overlay(&rt, &br);
         self.render_tooltip_overlay(&rt, &br);
@@ -2195,11 +2216,12 @@ impl AppState {
         };
         self.draw_icon_badge(rt, br, upd_card.x + 18.0, upd_card.y + 19.0, 34.0, RgbColor::new(74, 222, 128), IconGlyph::Spark);
         self.draw_text(rt, br, "Automatic updates", &self.fonts.card_title, RectF::new(upd_card.x + 64.0, upd_card.y + 16.0, upd_card.w - 380.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, &upd_desc, &self.fonts.small, RectF::new(upd_card.x + 64.0, upd_card.y + 36.0, upd_card.w - 380.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, &upd_desc, &self.fonts.small, RectF::new(upd_card.x + 64.0, upd_card.y + 36.0, upd_card.w - 490.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_glass_button(rt, br, RectF::new(upd_card.x + upd_card.w - 418.0, upd_card.y + 20.0, 98.0, 32.0), "What's new", 0, HitId::ShowChangelogBtn);
         if upd_avail.is_some() && !upd_downloading {
             self.draw_glass_button(rt, br, RectF::new(upd_card.x + upd_card.w - 310.0, upd_card.y + 20.0, 138.0, 32.0), "Update & restart", 1, HitId::ApplyUpdateBtn);
         } else {
-            self.draw_glass_button(rt, br, RectF::new(upd_card.x + upd_card.w - 270.0, upd_card.y + 20.0, 98.0, 32.0), if upd_checking { "Checking…" } else { "Check now" }, 0, HitId::CheckUpdateBtn);
+            self.draw_glass_button(rt, br, RectF::new(upd_card.x + upd_card.w - 310.0, upd_card.y + 20.0, 138.0, 32.0), if upd_checking { "Checking…" } else { "Check now" }, 0, HitId::CheckUpdateBtn);
         }
         self.draw_toggle(rt, br, upd_card.x + upd_card.w - 60.0, upd_card.y + 25.0, st.auto_update_check, HitId::AutoUpdateToggle);
 
@@ -2513,6 +2535,26 @@ impl AppState {
         self.draw_glass_button(rt, br, RectF::new(mx + mw - 132.0, my + mh - 48.0, 110.0, 32.0), "Save & apply", 1, HitId::WizSaveBtn);
     }
 
+    fn render_changelog_overlay(&mut self, rt: &ID2D1RenderTarget, br: &ID2D1SolidColorBrush) {
+        let Some((title, body)) = self.changelog_modal.clone() else { return };
+        let full = RectF::new(0.0, 0.0, self.client_w, self.client_h);
+        self.fill_rr(rt, br, full, 0.0, rgba(0, 0, 0, 0.68));
+        self.hit_boxes.push(HitBox { rect: full, id: HitId::ChangelogBackdrop });
+
+        let (mw, mh) = (560.0, 360.0);
+        let mx = (self.client_w - mw) * 0.5;
+        let my = (self.client_h - mh) * 0.5;
+        self.fill_card(rt, br, RectF::new(mx, my, mw, mh), 16.0, c4(PANEL_DARK), rgba(74, 222, 128, 0.30));
+        self.draw_icon_badge(rt, br, mx + 24.0, my + 20.0, 34.0, RgbColor::new(74, 222, 128), IconGlyph::Spark);
+        self.draw_text(rt, br, &title, &self.fonts.h2, RectF::new(mx + 70.0, my + 22.0, mw - 100.0, 28.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+
+        let body_box = RectF::new(mx + 24.0, my + 70.0, mw - 48.0, mh - 140.0);
+        self.fill_card(rt, br, body_box, 10.0, c4(RECESSED_BG), c4(GLASS_BORDER));
+        self.draw_text(rt, br, &body, &self.fonts.body, RectF::new(body_box.x + 16.0, body_box.y + 14.0, body_box.w - 32.0, body_box.h - 28.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+
+        self.draw_glass_button(rt, br, RectF::new(mx + mw - 134.0, my + mh - 52.0, 110.0, 34.0), "Got it", 1, HitId::ChangelogCloseBtn);
+    }
+
     fn render_dropdown_overlay(&mut self, rt: &ID2D1RenderTarget, br: &ID2D1SolidColorBrush) {
         let (kind, panel, vis, scroll, selected_idx, visible_items) = {
             let Some(dd) = self.dropdown.as_mut() else { return };
@@ -2573,6 +2615,16 @@ impl AppState {
                 if matches!(hb.id, HitId::DropdownItem(_)) && hb.rect.contains(px, py) { return Some(hb.id); }
             }
             if dd.panel_rect.contains(px, py) { return None; }
+        }
+        if self.changelog_modal.is_some() {
+            for hb in self.hit_boxes.iter().rev() {
+                if matches!(hb.id, HitId::ChangelogCloseBtn | HitId::CapMin | HitId::CapMax | HitId::CapClose)
+                    && hb.rect.contains(px, py)
+                {
+                    return Some(hb.id);
+                }
+            }
+            return Some(HitId::ChangelogBackdrop);
         }
         if self.new_profile_modal.is_some() {
             for hb in self.hit_boxes.iter().rev() {
@@ -3142,6 +3194,28 @@ impl AppState {
             }
             HitId::CheckUpdateBtn => self.spawn_update_check(false),
             HitId::ApplyUpdateBtn => self.apply_pending_update(),
+            HitId::ShowChangelogBtn => {
+                let avail = self.update_state.lock().ok().and_then(|u| u.available.clone());
+                if let Some(info) = avail {
+                    let body = if info.notes.trim().is_empty() {
+                        "Bug fixes and performance improvements.".to_string()
+                    } else {
+                        info.notes
+                    };
+                    self.changelog_modal = Some((format!("What's new in v{}", info.version), body));
+                } else {
+                    self.changelog_modal = Some((
+                        format!("What's new in v{}", env!("CARGO_PKG_VERSION")),
+                        crate::updater::CURRENT_VERSION_CHANGELOG.to_string(),
+                    ));
+                }
+            }
+            HitId::ChangelogCloseBtn | HitId::ChangelogBackdrop => {
+                self.changelog_modal = None;
+                self.engine.update_state(|s| {
+                    s.last_seen_version = Some(env!("CARGO_PKG_VERSION").to_string());
+                });
+            }
             HitId::EnableOpenRgbQuickBtn => {
                 self.engine.update_state(|s| s.openrgb_bridge_enabled = true);
                 self.engine.scan_hardware();

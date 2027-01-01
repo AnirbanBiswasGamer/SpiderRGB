@@ -14,6 +14,7 @@ pub struct UpdateInfo {
     pub version: String,
     pub download_url: String,
     pub size_bytes: u64,
+    pub notes: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -23,6 +24,8 @@ struct GhRelease {
     draft: bool,
     #[serde(default)]
     prerelease: bool,
+    #[serde(default)]
+    body: String,
     #[serde(default)]
     assets: Vec<GhAsset>,
 }
@@ -116,6 +119,7 @@ pub fn check_for_update(current_version: &str) -> Result<Option<UpdateInfo>, Str
                     version: rel.tag_name.trim_start_matches(['v', 'V']).to_string(),
                     download_url: asset.browser_download_url,
                     size_bytes: asset.size,
+                    notes: format_changelog_text(&rel.body),
                 },
                 ver_tuple,
             ));
@@ -157,6 +161,16 @@ pub fn download_and_launch_updater(info: &UpdateInfo) -> Result<(), String> {
 
     validate_downloaded_pe(&new_path)?;
 
+    // Save the release notes beside the EXE so the relaunched version displays "What's new" automatically.
+    let notes_path = dir.join("spiderrgb_changelog.txt");
+    let header = format!("What's new in SpiderRGB v{}\n\n", info.version);
+    let body = if info.notes.trim().is_empty() {
+        "Bug fixes and performance improvements.".to_string()
+    } else {
+        info.notes.clone()
+    };
+    let _ = fs::write(&notes_path, format!("{header}{body}"));
+
     // Spawn detached cmd.exe that waits briefly for this process to exit, swaps the EXE, and relaunches.
     let pid = std::process::id();
     let script = format!(
@@ -176,6 +190,58 @@ pub fn download_and_launch_updater(info: &UpdateInfo) -> Result<(), String> {
 
     Ok(())
 }
+
+/// Converts simple GitHub Markdown release notes into clean plain text for the Direct2D modal.
+pub fn format_changelog_text(raw: &str) -> String {
+    let mut lines = Vec::new();
+    for line in raw.lines() {
+        let t = line.trim();
+        if t.is_empty() {
+            if lines.last().is_some_and(|l: &String| !l.is_empty()) {
+                lines.push(String::new());
+            }
+            continue;
+        }
+        let cleaned = t
+            .trim_start_matches('#')
+            .trim()
+            .replace("**", "")
+            .replace('`', "");
+        let formatted = if let Some(rest) = cleaned.strip_prefix("- ") {
+            format!("• {rest}")
+        } else if let Some(rest) = cleaned.strip_prefix("* ") {
+            format!("• {rest}")
+        } else {
+            cleaned
+        };
+        lines.push(formatted);
+    }
+    lines.join("\n").trim().to_string()
+}
+
+pub fn default_changelog_path() -> std::path::PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("spiderrgb_changelog.txt")))
+        .unwrap_or_else(|| std::path::PathBuf::from("spiderrgb_changelog.txt"))
+}
+
+pub fn take_pending_changelog() -> Option<String> {
+    let p = default_changelog_path();
+    let txt = fs::read_to_string(&p).ok()?;
+    let _ = fs::remove_file(&p);
+    let trimmed = txt.trim().to_string();
+    (!trimmed.is_empty()).then_some(trimmed)
+}
+
+pub const CURRENT_VERSION_CHANGELOG: &str = "\
+Highlights
+• Profiles-first home screen & zero-scroll Master Mode Zone Editor (14 modes)
+• Progress bar light strips for Steam downloads, file copies, renders & CLI --progress
+• Independent GPU >= 80°C alert flash toggle & hover tooltips on icon buttons
+• 82 ARGB fan/strip/AIO presets + optional OpenRGB SDK bridge (OFF by default)
+• Built-in automatic updates with What's new changelog viewer
+• Standalone SpiderRGB-Probe.exe & OpenMouse-style GitHub Pages support portal";
 
 fn validate_downloaded_pe(path: &Path) -> Result<(), String> {
     let bytes = fs::read(path).map_err(|e| format!("Could not read downloaded file: {e}"))?;
@@ -200,5 +266,9 @@ mod tests {
         assert!(is_newer_version("2.0.0", "v3.0.0"));
         assert!(!is_newer_version("2.0.0", "v2.0.0"));
         assert!(!is_newer_version("2.1.0", "v2.0.9"));
+        let fmt = format_changelog_text("### Highlights\n- **Fast** updates via `curl.exe`\n\n* Cleaner UI");
+        assert!(fmt.contains("Highlights"));
+        assert!(fmt.contains("• Fast updates via curl.exe"));
+        assert!(fmt.contains("• Cleaner UI"));
     }
 }

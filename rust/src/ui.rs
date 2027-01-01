@@ -117,6 +117,13 @@ enum IconGlyph {
     Keyboard,
     Gpu,
     Board,
+    Copy,
+    Trash,
+    Edit,
+    Search,
+    Undo,
+    Reset,
+    Info,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -935,6 +942,40 @@ impl AppState {
                     rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.72, cy - r * 0.85, r * 1.44, r * 1.7).rr(2.0), br, 1.6, None);
                     rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.35, cy - r * 0.4, r * 0.7, r * 0.7).rr(1.0), br, 1.4, None);
                 }
+                IconGlyph::Copy => {
+                    rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.25, cy - r * 0.65, r * 0.92, r * 1.05).rr(1.6), br, 1.4, None);
+                    rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.68, cy - r * 0.28, r * 0.92, r * 1.05).rr(1.6), br, 1.4, None);
+                }
+                IconGlyph::Trash => {
+                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.72, Y: cy - r * 0.45 }, D2D_POINT_2F { X: cx + r * 0.72, Y: cy - r * 0.45 }, br, 1.5, self.round_stroke.as_ref());
+                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.28, Y: cy - r * 0.72 }, D2D_POINT_2F { X: cx + r * 0.28, Y: cy - r * 0.72 }, br, 1.5, self.round_stroke.as_ref());
+                    rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.54, cy - r * 0.38, r * 1.08, r * 1.15).rr(1.8), br, 1.4, None);
+                }
+                IconGlyph::Edit => {
+                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.6, Y: cy + r * 0.62 }, D2D_POINT_2F { X: cx + r * 0.45, Y: cy - r * 0.43 }, br, 2.0, self.round_stroke.as_ref());
+                    rt.DrawLine(D2D_POINT_2F { X: cx + r * 0.25, Y: cy - r * 0.65 }, D2D_POINT_2F { X: cx + r * 0.68, Y: cy - r * 0.22 }, br, 1.6, self.round_stroke.as_ref());
+                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.72, Y: cy + r * 0.72 }, D2D_POINT_2F { X: cx - r * 0.38, Y: cy + r * 0.62 }, br, 1.4, self.round_stroke.as_ref());
+                }
+                IconGlyph::Search => {
+                    rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx - r * 0.14, Y: cy - r * 0.14 }, radiusX: r * 0.52, radiusY: r * 0.52 }, br, 1.6, None);
+                    rt.DrawLine(D2D_POINT_2F { X: cx + r * 0.26, Y: cy + r * 0.26 }, D2D_POINT_2F { X: cx + r * 0.72, Y: cy + r * 0.72 }, br, 1.7, self.round_stroke.as_ref());
+                }
+                IconGlyph::Undo => {
+                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.62, Y: cy - r * 0.15 }, D2D_POINT_2F { X: cx + r * 0.45, Y: cy - r * 0.15 }, br, 1.6, self.round_stroke.as_ref());
+                    rt.DrawLine(D2D_POINT_2F { X: cx + r * 0.45, Y: cy - r * 0.15 }, D2D_POINT_2F { X: cx + r * 0.45, Y: cy + r * 0.45 }, br, 1.6, self.round_stroke.as_ref());
+                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.62, Y: cy - r * 0.15 }, D2D_POINT_2F { X: cx - r * 0.24, Y: cy - r * 0.52 }, br, 1.6, self.round_stroke.as_ref());
+                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.62, Y: cy - r * 0.15 }, D2D_POINT_2F { X: cx - r * 0.24, Y: cy + r * 0.22 }, br, 1.6, self.round_stroke.as_ref());
+                }
+                IconGlyph::Reset => {
+                    rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy }, radiusX: r * 0.58, radiusY: r * 0.58 }, br, 1.5, None);
+                    rt.DrawLine(D2D_POINT_2F { X: cx + r * 0.22, Y: cy - r * 0.76 }, D2D_POINT_2F { X: cx + r * 0.58, Y: cy - r * 0.46 }, br, 1.6, self.round_stroke.as_ref());
+                    rt.DrawLine(D2D_POINT_2F { X: cx + r * 0.22, Y: cy - r * 0.30 }, D2D_POINT_2F { X: cx + r * 0.58, Y: cy - r * 0.46 }, br, 1.6, self.round_stroke.as_ref());
+                }
+                IconGlyph::Info => {
+                    rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy }, radiusX: r * 0.68, radiusY: r * 0.68 }, br, 1.5, None);
+                    rt.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy - r * 0.28 }, radiusX: 1.2, radiusY: 1.2 }, br);
+                    rt.DrawLine(D2D_POINT_2F { X: cx, Y: cy - r * 0.02 }, D2D_POINT_2F { X: cx, Y: cy + r * 0.36 }, br, 1.6, self.round_stroke.as_ref());
+                }
             }
         }
     }
@@ -969,6 +1010,19 @@ impl AppState {
         };
         self.fill_card(rt, br, rect, 8.0, bg, bd);
         self.draw_text(rt, br, label, &self.fonts.body_semi, rect, fg, DWRITE_TEXT_ALIGNMENT_CENTER);
+        self.hit_boxes.push(HitBox { rect, id });
+    }
+
+    fn draw_icon_button(&mut self, rt: &ID2D1RenderTarget, br: &ID2D1SolidColorBrush, rect: RectF, glyph: IconGlyph, style: u8, id: HitId) {
+        let hov = self.hover_id == Some(id);
+        let (bg, bd, fg) = match style {
+            1 => (if hov { rgba(96, 158, 252, 0.40) } else { rgba(86, 142, 240, 0.24) }, rgba(164, 204, 255, 0.50), rgba(224, 240, 255, 1.0)),
+            2 => (if hov { rgba(225, 65, 92, 0.38) } else { rgba(225, 65, 92, 0.18) }, rgba(255, 140, 160, 0.40), rgba(255, 210, 218, 1.0)),
+            _ => (if hov { rgba(255, 255, 255, 0.14) } else { rgba(255, 255, 255, 0.06) }, rgba(255, 255, 255, if hov { 0.24 } else { 0.12 }), rgba(226, 232, 240, 0.94)),
+        };
+        self.fill_card(rt, br, rect, 8.0, bg, bd);
+        let sz = (rect.w.min(rect.h) * 0.52).clamp(11.0, 16.0);
+        self.draw_glyph(rt, br, glyph, rect.x + rect.w * 0.5, rect.y + rect.h * 0.5, sz, fg);
         self.hit_boxes.push(HitBox { rect, id });
     }
 
@@ -1088,8 +1142,8 @@ impl AppState {
         self.draw_text(&rt, &br, "SpiderRGB", &self.fonts.brand, RectF::new(56.0, 10.0, 108.0, 32.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
         self.hit_boxes.push(HitBox { rect: brand_r, id: HitId::Nav(Page::Devices) });
 
-        // Top-right Settings button + subtle Diagnostics button (always reachable)
-        let diag_r = RectF::new(w - 284.0, 11.0, 34.0, 30.0);
+        // Top-right compact Settings & Diagnostics icon buttons (always reachable)
+        let diag_r = RectF::new(w - 220.0, 11.0, 34.0, 30.0);
         let d_act = self.page == Page::Diagnostics;
         let d_hov = self.hover_id == Some(HitId::Nav(Page::Diagnostics));
         if d_act || d_hov {
@@ -1098,20 +1152,9 @@ impl AppState {
         self.draw_glyph(&rt, &br, IconGlyph::Gauge, diag_r.x + 17.0, diag_r.y + 15.0, 15.0, rgba(245, 190, 72, if d_act { 1.0 } else { 0.88 }));
         self.hit_boxes.push(HitBox { rect: diag_r, id: HitId::Nav(Page::Diagnostics) });
 
-        let set_r = RectF::new(w - 242.0, 11.0, 96.0, 30.0);
+        let set_r = RectF::new(w - 180.0, 11.0, 34.0, 30.0);
         let s_act = self.page == Page::Settings;
-        let s_hov = self.hover_id == Some(HitId::Nav(Page::Settings));
-        self.fill_card(
-            &rt,
-            &br,
-            set_r,
-            8.0,
-            if s_act { rgba(56, 139, 253, 0.22) } else if s_hov { rgba(255, 255, 255, 0.11) } else { rgba(255, 255, 255, 0.055) },
-            if s_act { rgba(96, 165, 250, 0.45) } else { rgba(255, 255, 255, if s_hov { 0.22 } else { 0.11 }) },
-        );
-        self.draw_glyph(&rt, &br, IconGlyph::Gear, set_r.x + 17.0, set_r.y + 15.0, 14.0, rgba(214, 224, 238, 0.94));
-        self.draw_text(&rt, &br, "Settings", &self.fonts.small_semi, RectF::new(set_r.x + 30.0, set_r.y, set_r.w - 38.0, set_r.h), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_CENTER);
-        self.hit_boxes.push(HitBox { rect: set_r, id: HitId::Nav(Page::Settings) });
+        self.draw_icon_button(&rt, &br, set_r, IconGlyph::Gear, if s_act { 1 } else { 0 }, HitId::Nav(Page::Settings));
 
         // Floating frameless caption buttons (- □ ×) directly on top bar
         let zoomed = unsafe { IsZoomed(self.hwnd) }.as_bool();
@@ -1252,8 +1295,8 @@ impl AppState {
             self.draw_text(rt, br, if is_active { "Active" } else { "Inactive" }, &self.fonts.small_semi, pill, if is_active { rgba(167, 243, 208, 1.0) } else { c4(TEXT_SUB) }, DWRITE_TEXT_ALIGNMENT_CENTER);
             self.draw_text(rt, br, &format!("{} zone(s)  •  Click to configure", zones.len()), &self.fonts.small, RectF::new(pill.x + pill.w + 10.0, card.y + 60.0, 240.0, 20.0), c4(TEXT_MUTED), DWRITE_TEXT_ALIGNMENT_LEADING);
 
-            self.draw_glass_button(rt, br, RectF::new(card.x + card.w - 154.0, card.y + 25.0, 74.0, 26.0), "Copy", 0, HitId::ProfileDupBtn(0));
-            self.draw_toggle(rt, br, card.x + card.w - 68.0, card.y + 27.0, is_active, HitId::ProfileToggle(0));
+            self.draw_icon_button(rt, br, RectF::new(card.x + card.w - 104.0, card.y + 24.0, 28.0, 26.0), IconGlyph::Copy, 0, HitId::ProfileDupBtn(0));
+            self.draw_toggle(rt, br, card.x + card.w - 68.0, card.y + 26.0, is_active, HitId::ProfileToggle(0));
 
             let cols = self.engine.profile_preview_colors(name);
             let bar = RectF::new(card.x + 26.0, card.y + 98.0, card.w - 52.0, 14.0);
@@ -1284,8 +1327,8 @@ impl AppState {
             self.fill_rr(rt, br, pill, 9.0, if is_active { rgba(52, 211, 153, 0.22) } else { rgba(255, 255, 255, 0.08) });
             self.draw_text(rt, br, if is_active { "Active" } else { "Inactive" }, &self.fonts.small_semi, pill, if is_active { rgba(167, 243, 208, 1.0) } else { c4(TEXT_SUB) }, DWRITE_TEXT_ALIGNMENT_CENTER);
 
-            self.draw_glass_button(rt, br, RectF::new(card.x + card.w - 178.0, card.y + 16.0, 52.0, 24.0), "Copy", 0, HitId::ProfileDupBtn(i));
-            self.draw_glass_button(rt, br, RectF::new(card.x + card.w - 120.0, card.y + 16.0, 54.0, 24.0), "Del", 2, HitId::ProfileDelBtn(i));
+            self.draw_icon_button(rt, br, RectF::new(card.x + card.w - 126.0, card.y + 15.0, 28.0, 26.0), IconGlyph::Copy, 0, HitId::ProfileDupBtn(i));
+            self.draw_icon_button(rt, br, RectF::new(card.x + card.w - 92.0, card.y + 15.0, 28.0, 26.0), IconGlyph::Trash, 2, HitId::ProfileDelBtn(i));
             self.draw_toggle(rt, br, card.x + card.w - 58.0, card.y + 17.0, is_active, HitId::ProfileToggle(i));
 
             let cols = self.engine.profile_preview_colors(name);
@@ -1379,10 +1422,10 @@ impl AppState {
         self.draw_text(rt, br, &prof_title, &self.fonts.h1, RectF::new(area.x + 52.0, area.y, area.w - 360.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
         self.draw_text(rt, br, &sub, &self.fonts.body, RectF::new(area.x + 52.0, area.y + 36.0, area.w - 360.0, 22.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
         if st.active_profile_name.is_some() {
-            self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 292.0, area.y + 10.0, 88.0, 32.0), "Rename", 0, HitId::RenameActiveProfileBtn);
+            self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 118.0, area.y + 10.0, 34.0, 32.0), IconGlyph::Edit, 0, HitId::RenameActiveProfileBtn);
         }
-        self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 196.0, area.y + 10.0, 108.0, 32.0), "Discover", 0, HitId::StartDiscoveryBtn);
-        self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 80.0, area.y + 10.0, 80.0, 32.0), "All off", 2, HitId::HeaderAllOff);
+        self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 76.0, area.y + 10.0, 34.0, 32.0), IconGlyph::Search, 0, HitId::StartDiscoveryBtn);
+        self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 34.0, area.y + 10.0, 34.0, 32.0), IconGlyph::Power, 2, HitId::HeaderAllOff);
         let y0 = area.y + 72.0;
 
         let clip_r = RectF::new(area.x - 4.0, y0 - 2.0, area.w + 8.0, area.y + area.h - y0 + 16.0);
@@ -1565,7 +1608,7 @@ impl AppState {
                 };
                 let sub_txt = format!("{}  •  {}  •  {}/{} cfg", state_lbl, c.compatibility.label(), c.configured_zones, c.zone_count);
                 self.draw_text(rt, br, &sub_txt, &self.fonts.small, RectF::new(cr.x + 56.0, cr.y + 32.0, cr.w - 186.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-                self.draw_glass_button(rt, br, RectF::new(cr.x + cr.w - 122.0, cr.y + 18.0, 58.0, 28.0), "Details", 0, HitId::ControllerDetailsBtn(i));
+                self.draw_icon_button(rt, br, RectF::new(cr.x + cr.w - 94.0, cr.y + 18.0, 30.0, 28.0), IconGlyph::Info, 0, HitId::ControllerDetailsBtn(i));
                 self.draw_toggle(rt, br, cr.x + cr.w - 56.0, cr.y + 21.0, c.enabled, HitId::ControllerToggle(i));
             }
             let crows = ctrls.len().div_ceil(2);
@@ -1625,14 +1668,14 @@ impl AppState {
         self.draw_text(rt, br, &z.subtitle, &self.fonts.body, RectF::new(area.x + 52.0, area.y + 36.0, area.w - 502.0, 20.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
 
         if z.is_passive_header {
-            self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 436.0, area.y + 11.0, 108.0, 32.0), "Setup header", 0, HitId::SetupSelectedZoneBtn);
+            self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 210.0, area.y + 11.0, 34.0, 32.0), IconGlyph::Gear, 0, HitId::SetupSelectedZoneBtn);
         }
         if self.engine.can_undo() {
-            self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 320.0, area.y + 11.0, 68.0, 32.0), "Undo", 0, HitId::UndoBtn);
+            self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 168.0, area.y + 11.0, 34.0, 32.0), IconGlyph::Undo, 0, HitId::UndoBtn);
         }
-        self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 244.0, area.y + 11.0, 96.0, 32.0), "Reset zone", 2, HitId::ZoneResetBtn);
-        self.draw_toggle(rt, br, area.x + area.w - 140.0, area.y + 16.0, cfg.mode != EffectType::Off, HitId::ZonePowerToggle);
-        self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 86.0, area.y + 11.0, 86.0, 32.0), "Copy all", 1, HitId::CopyToAllBtn);
+        self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 126.0, area.y + 11.0, 34.0, 32.0), IconGlyph::Reset, 2, HitId::ZoneResetBtn);
+        self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 84.0, area.y + 11.0, 34.0, 32.0), IconGlyph::Copy, 1, HitId::CopyToAllBtn);
+        self.draw_toggle(rt, br, area.x + area.w - 42.0, area.y + 16.0, cfg.mode != EffectType::Off, HitId::ZonePowerToggle);
 
         let y0 = area.y + 72.0;
         let clip_r = RectF::new(area.x - 4.0, y0 - 2.0, area.w + 8.0, area.y + area.h - y0 + 16.0);

@@ -1,0 +1,22 @@
+# Rust build output
+rust/target/
+**/target/
+
+# Compiled portable binaries (publish via GitHub Releases / Actions artifacts)
+Portable-Rust/
+*.exe
+*.pdb
+
+# Local runtime state & diagnostics
+spiderrgb_state.json
+spiderrgb_state.json.tmp
+spiderrgb_state.json.bak
+spiderrgb_diag.txt
+*.log
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

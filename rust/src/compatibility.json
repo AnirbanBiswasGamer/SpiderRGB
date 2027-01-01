@@ -1,0 +1,56 @@
+[
+  {
+    "id": "msi_mystic_light",
+    "display_name": "MSI Mystic Light (185-byte HID)",
+    "driver_family": "MSI Mystic Light",
+    "match": "VID 0x1462, FeatureReport >= 185 bytes",
+    "status": "tested",
+    "supported_features": ["zone-enumeration", "direct-rgb", "per-led", "flash-save-jrainbow"],
+    "known_limitations": ["JRAINBOW capped at 40 LEDs per header", "Flash save supported on JRAINBOW1/2 only"]
+  },
+  {
+    "id": "amd_wraith_prism",
+    "display_name": "AMD Wraith Prism USB Cooler",
+    "driver_family": "AMD Wraith Prism",
+    "match": "VID 0x2516, PID 0x0051 (MI_01)",
+    "status": "tested",
+    "supported_features": ["zone-enumeration", "direct-rgb", "per-led"],
+    "known_limitations": ["No onboard flash save implemented"]
+  },
+  {
+    "id": "galax_nvapi_i2c",
+    "display_name": "GALAX NVIDIA GPU (NvAPI I2C 0x23)",
+    "driver_family": "GALAX NvAPI I2C",
+    "match": "NVIDIA GPU via nvapi64.dll, I2C 0x23 reg 0x00 in {0x27, 0x30}",
+    "status": "tested",
+    "supported_features": ["zone-enumeration", "direct-rgb", "gpu-telemetry"],
+    "known_limitations": ["Single RGB zone", "Read-only telemetry works on any NVIDIA GPU"]
+  },
+  {
+    "id": "logitech_hidpp2",
+    "display_name": "Logitech G-Series (HID++ 2.0)",
+    "driver_family": "Logitech HID++ 2.0",
+    "match": "VID 0x046D, UsagePage 0xFF00, Usage 0x0002, Feature 0x8070/0x8071",
+    "status": "experimental",
+    "supported_features": ["zone-enumeration", "direct-rgb"],
+    "known_limitations": ["Not yet validated across all wireless receiver PIDs"]
+  },
+  {
+    "id": "asus_aura_usb",
+    "display_name": "ASUS Aura USB Controller",
+    "driver_family": "ASUS Aura USB",
+    "match": "VID 0x0B05, known Aura USB PIDs, OutputReport >= 65 bytes (0xEC)",
+    "status": "experimental",
+    "supported_features": ["zone-enumeration", "direct-rgb", "per-led"],
+    "known_limitations": ["Awaiting physical motherboard validation", "Addressable headers capped at 40 LEDs per header"]
+  },
+  {
+    "id": "openrgb_sdk_bridge",
+    "display_name": "OpenRGB SDK Bridge (Optional TCP)",
+    "driver_family": "OpenRGB SDK",
+    "match": "Local OpenRGB SDK server at 127.0.0.1:6742 (OFF by default)",
+    "status": "experimental",
+    "supported_features": ["zone-enumeration", "direct-rgb", "per-led", "external-service"],
+    "known_limitations": ["Requires OpenRGB running with SDK Server enabled", "Localhost default; no kernel drivers bundled"]
+  }
+]

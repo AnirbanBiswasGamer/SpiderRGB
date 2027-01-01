@@ -127,7 +127,107 @@ enum IconGlyph {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ZoneMasterMode {
+    Off,
+    Solid,
+    Custom,
+    RainbowWave,
+    TwoToneFlow,
+    Breathing,
+    Comet,
+    CyberPulse,
+    Fire,
+    MusicSpectrum,
+    MusicBassPulse,
+    MusicMeter,
+    ProgressBar,
+    TelemetryGauge,
+}
+
+impl ZoneMasterMode {
+    const ALL: [ZoneMasterMode; 14] = [
+        Self::Off,
+        Self::Solid,
+        Self::Custom,
+        Self::RainbowWave,
+        Self::TwoToneFlow,
+        Self::Breathing,
+        Self::Comet,
+        Self::CyberPulse,
+        Self::Fire,
+        Self::MusicSpectrum,
+        Self::MusicBassPulse,
+        Self::MusicMeter,
+        Self::ProgressBar,
+        Self::TelemetryGauge,
+    ];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Off => "Off",
+            Self::Solid => "Solid Color",
+            Self::Custom => "Custom / Paint",
+            Self::RainbowWave => "Rainbow Wave",
+            Self::TwoToneFlow => "Two-Tone Flow",
+            Self::Breathing => "Breathing",
+            Self::Comet => "Comet / Meteor",
+            Self::CyberPulse => "Cyber Pulse",
+            Self::Fire => "Fire",
+            Self::MusicSpectrum => "Music: 15-Band Spectrum",
+            Self::MusicBassPulse => "Music: Bass Beat Pulse",
+            Self::MusicMeter => "Music: Volume VU Meter",
+            Self::ProgressBar => "Progress Bar",
+            Self::TelemetryGauge => "Telemetry Gauge",
+        }
+    }
+
+    fn from_state(st: &StateFileModel, zone_id: &str, cfg_mode: EffectType) -> Self {
+        let is_prog = (st.auto_case_progress_overlay && st.progress_zone_id.as_deref() == Some(zone_id))
+            || (st.mirror_progress_to_cooler_ring && st.progress_mirror_zone_id.as_deref() == Some(zone_id));
+        if is_prog {
+            return Self::ProgressBar;
+        }
+        if st.telemetry_enabled && st.telemetry_zone_id.as_deref() == Some(zone_id) {
+            return Self::TelemetryGauge;
+        }
+        match cfg_mode {
+            EffectType::Off => Self::Off,
+            EffectType::Solid => Self::Solid,
+            EffectType::Custom => Self::Custom,
+            EffectType::RainbowWave => Self::RainbowWave,
+            EffectType::TwoToneFlow => Self::TwoToneFlow,
+            EffectType::Breathing => Self::Breathing,
+            EffectType::Comet => Self::Comet,
+            EffectType::CyberPulse => Self::CyberPulse,
+            EffectType::Fire => Self::Fire,
+            EffectType::MusicSpectrum => Self::MusicSpectrum,
+            EffectType::MusicBassPulse => Self::MusicBassPulse,
+            EffectType::MusicMeter => Self::MusicMeter,
+        }
+    }
+
+    fn to_effect(self) -> Option<EffectType> {
+        match self {
+            Self::Off => Some(EffectType::Off),
+            Self::Solid => Some(EffectType::Solid),
+            Self::Custom => Some(EffectType::Custom),
+            Self::RainbowWave => Some(EffectType::RainbowWave),
+            Self::TwoToneFlow => Some(EffectType::TwoToneFlow),
+            Self::Breathing => Some(EffectType::Breathing),
+            Self::Comet => Some(EffectType::Comet),
+            Self::CyberPulse => Some(EffectType::CyberPulse),
+            Self::Fire => Some(EffectType::Fire),
+            Self::MusicSpectrum => Some(EffectType::MusicSpectrum),
+            Self::MusicBassPulse => Some(EffectType::MusicBassPulse),
+            Self::MusicMeter => Some(EffectType::MusicMeter),
+            Self::ProgressBar | Self::TelemetryGauge => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DropdownKind {
+    MasterMode,
     EffectMode,
     GlobalEffect,
     PresetList,
@@ -173,6 +273,7 @@ enum HitId {
     ZoneResetBtn,
     UndoBtn,
     CopyToAllBtn,
+    MasterModeCombo,
     ModeCombo,
     PrimaryColorBtn,
     SecondaryColorBtn,
@@ -386,6 +487,7 @@ pub struct AppState {
     is_dragging_paint: bool,
     dragging_slider: Option<(SliderKind, RectF)>,
     hover_id: Option<HitId>,
+    hover_tooltip: Option<(&'static str, RectF)>,
     hover_led: Option<usize>,
     tracking_mouse: bool,
     hit_boxes: Vec<HitBox>,
@@ -562,6 +664,7 @@ impl AppState {
             is_dragging_paint: false,
             dragging_slider: None,
             hover_id: None,
+            hover_tooltip: None,
             hover_led: None,
             tracking_mouse: false,
             hit_boxes: Vec::with_capacity(128),
@@ -1013,7 +1116,7 @@ impl AppState {
         self.hit_boxes.push(HitBox { rect, id });
     }
 
-    fn draw_icon_button(&mut self, rt: &ID2D1RenderTarget, br: &ID2D1SolidColorBrush, rect: RectF, glyph: IconGlyph, style: u8, id: HitId) {
+    fn draw_icon_button(&mut self, rt: &ID2D1RenderTarget, br: &ID2D1SolidColorBrush, rect: RectF, glyph: IconGlyph, style: u8, id: HitId, tooltip: &'static str) {
         let hov = self.hover_id == Some(id);
         let (bg, bd, fg) = match style {
             1 => (if hov { rgba(96, 158, 252, 0.40) } else { rgba(86, 142, 240, 0.24) }, rgba(164, 204, 255, 0.50), rgba(224, 240, 255, 1.0)),
@@ -1023,6 +1126,9 @@ impl AppState {
         self.fill_card(rt, br, rect, 8.0, bg, bd);
         let sz = (rect.w.min(rect.h) * 0.52).clamp(11.0, 16.0);
         self.draw_glyph(rt, br, glyph, rect.x + rect.w * 0.5, rect.y + rect.h * 0.5, sz, fg);
+        if hov && !tooltip.is_empty() {
+            self.hover_tooltip = Some((tooltip, rect));
+        }
         self.hit_boxes.push(HitBox { rect, id });
     }
 
@@ -1102,6 +1208,7 @@ impl AppState {
         let br = br.clone();
         self.hit_boxes.clear();
         self.led_nodes.clear();
+        self.hover_tooltip = None;
 
         let w = self.client_w;
         let h = self.client_h;
@@ -1150,11 +1257,12 @@ impl AppState {
             self.fill_card(&rt, &br, diag_r, 8.0, if d_act { rgba(245, 190, 72, 0.20) } else { rgba(255, 255, 255, 0.09) }, if d_act { rgba(245, 190, 72, 0.42) } else { rgba(255, 255, 255, 0.16) });
         }
         self.draw_glyph(&rt, &br, IconGlyph::Gauge, diag_r.x + 17.0, diag_r.y + 15.0, 15.0, rgba(245, 190, 72, if d_act { 1.0 } else { 0.88 }));
+        if d_hov { self.hover_tooltip = Some(("Diagnostics", diag_r)); }
         self.hit_boxes.push(HitBox { rect: diag_r, id: HitId::Nav(Page::Diagnostics) });
 
         let set_r = RectF::new(w - 180.0, 11.0, 34.0, 30.0);
         let s_act = self.page == Page::Settings;
-        self.draw_icon_button(&rt, &br, set_r, IconGlyph::Gear, if s_act { 1 } else { 0 }, HitId::Nav(Page::Settings));
+        self.draw_icon_button(&rt, &br, set_r, IconGlyph::Gear, if s_act { 1 } else { 0 }, HitId::Nav(Page::Settings), "Settings");
 
         // Floating frameless caption buttons (- □ ×) directly on top bar
         let zoomed = unsafe { IsZoomed(self.hwnd) }.as_bool();
@@ -1193,7 +1301,7 @@ impl AppState {
                 if !self.in_profile {
                     self.render_profiles_home(&rt, &br, area, &st, &zones);
                 } else if self.editing_zone && self.selected_zone.is_some() {
-                    self.render_zone_editor(&rt, &br, area, &st, &zones, &frames, &prog, &tel);
+                    self.render_zone_editor(&rt, &br, area, &st, &ctrls, &zones, &frames, &prog, &tel);
                 } else {
                     self.render_devices_page(&rt, &br, area, &st, &ctrls, &zones, uncfg.len(), &frames);
                 }
@@ -1206,6 +1314,7 @@ impl AppState {
         self.render_new_profile_overlay(&rt, &br);
         self.render_wizard_overlay(&rt, &br);
         self.render_dropdown_overlay(&rt, &br);
+        self.render_tooltip_overlay(&rt, &br);
 
         unsafe { rt.EndDraw(None, None).is_ok() }
     }
@@ -1295,7 +1404,7 @@ impl AppState {
             self.draw_text(rt, br, if is_active { "Active" } else { "Inactive" }, &self.fonts.small_semi, pill, if is_active { rgba(167, 243, 208, 1.0) } else { c4(TEXT_SUB) }, DWRITE_TEXT_ALIGNMENT_CENTER);
             self.draw_text(rt, br, &format!("{} zone(s)  •  Click to configure", zones.len()), &self.fonts.small, RectF::new(pill.x + pill.w + 10.0, card.y + 60.0, 240.0, 20.0), c4(TEXT_MUTED), DWRITE_TEXT_ALIGNMENT_LEADING);
 
-            self.draw_icon_button(rt, br, RectF::new(card.x + card.w - 104.0, card.y + 24.0, 28.0, 26.0), IconGlyph::Copy, 0, HitId::ProfileDupBtn(0));
+            self.draw_icon_button(rt, br, RectF::new(card.x + card.w - 104.0, card.y + 24.0, 28.0, 26.0), IconGlyph::Copy, 0, HitId::ProfileDupBtn(0), "Duplicate profile");
             self.draw_toggle(rt, br, card.x + card.w - 68.0, card.y + 26.0, is_active, HitId::ProfileToggle(0));
 
             let cols = self.engine.profile_preview_colors(name);
@@ -1327,8 +1436,8 @@ impl AppState {
             self.fill_rr(rt, br, pill, 9.0, if is_active { rgba(52, 211, 153, 0.22) } else { rgba(255, 255, 255, 0.08) });
             self.draw_text(rt, br, if is_active { "Active" } else { "Inactive" }, &self.fonts.small_semi, pill, if is_active { rgba(167, 243, 208, 1.0) } else { c4(TEXT_SUB) }, DWRITE_TEXT_ALIGNMENT_CENTER);
 
-            self.draw_icon_button(rt, br, RectF::new(card.x + card.w - 126.0, card.y + 15.0, 28.0, 26.0), IconGlyph::Copy, 0, HitId::ProfileDupBtn(i));
-            self.draw_icon_button(rt, br, RectF::new(card.x + card.w - 92.0, card.y + 15.0, 28.0, 26.0), IconGlyph::Trash, 2, HitId::ProfileDelBtn(i));
+            self.draw_icon_button(rt, br, RectF::new(card.x + card.w - 126.0, card.y + 15.0, 28.0, 26.0), IconGlyph::Copy, 0, HitId::ProfileDupBtn(i), "Duplicate profile");
+            self.draw_icon_button(rt, br, RectF::new(card.x + card.w - 92.0, card.y + 15.0, 28.0, 26.0), IconGlyph::Trash, 2, HitId::ProfileDelBtn(i), "Delete profile");
             self.draw_toggle(rt, br, card.x + card.w - 58.0, card.y + 17.0, is_active, HitId::ProfileToggle(i));
 
             let cols = self.engine.profile_preview_colors(name);
@@ -1414,6 +1523,7 @@ impl AppState {
             rt.DrawLine(D2D_POINT_2F { X: cx + 3.0, Y: cy - 6.0 }, D2D_POINT_2F { X: cx - 3.5, Y: cy }, br, 2.0, self.round_stroke.as_ref());
             rt.DrawLine(D2D_POINT_2F { X: cx - 3.5, Y: cy }, D2D_POINT_2F { X: cx + 3.0, Y: cy + 6.0 }, br, 2.0, self.round_stroke.as_ref());
         }
+        if bhov { self.hover_tooltip = Some(("Back to profiles", back_r)); }
         self.hit_boxes.push(HitBox { rect: back_r, id: HitId::BackToProfiles });
 
         let sys = self.engine.sys_info();
@@ -1422,10 +1532,10 @@ impl AppState {
         self.draw_text(rt, br, &prof_title, &self.fonts.h1, RectF::new(area.x + 52.0, area.y, area.w - 360.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
         self.draw_text(rt, br, &sub, &self.fonts.body, RectF::new(area.x + 52.0, area.y + 36.0, area.w - 360.0, 22.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
         if st.active_profile_name.is_some() {
-            self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 118.0, area.y + 10.0, 34.0, 32.0), IconGlyph::Edit, 0, HitId::RenameActiveProfileBtn);
+            self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 118.0, area.y + 10.0, 34.0, 32.0), IconGlyph::Edit, 0, HitId::RenameActiveProfileBtn, "Rename profile");
         }
-        self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 76.0, area.y + 10.0, 34.0, 32.0), IconGlyph::Search, 0, HitId::StartDiscoveryBtn);
-        self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 34.0, area.y + 10.0, 34.0, 32.0), IconGlyph::Power, 2, HitId::HeaderAllOff);
+        self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 76.0, area.y + 10.0, 34.0, 32.0), IconGlyph::Search, 0, HitId::StartDiscoveryBtn, "Discover devices");
+        self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 34.0, area.y + 10.0, 34.0, 32.0), IconGlyph::Power, 2, HitId::HeaderAllOff, "Turn all off");
         let y0 = area.y + 72.0;
 
         let clip_r = RectF::new(area.x - 4.0, y0 - 2.0, area.w + 8.0, area.y + area.h - y0 + 16.0);
@@ -1548,7 +1658,12 @@ impl AppState {
                 let (glyph, bcol) = zone_glyph(z.kind);
                 self.draw_icon_badge(rt, br, card.x + 16.0, card.y + 13.0, 34.0, bcol, glyph);
                 self.draw_text(rt, br, &z.name, &self.fonts.card_title, RectF::new(card.x + 62.0, card.y + 10.0, card.w - 138.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-                let mode_lbl = if !st.lighting_enabled { "Off" } else { st.components.get(&z.id).map(|c| c.mode.label()).unwrap_or("Off") };
+                let mode_lbl = if !st.lighting_enabled {
+                    "Off"
+                } else {
+                    let eff = st.components.get(&z.id).map(|c| c.mode).unwrap_or(EffectType::Off);
+                    ZoneMasterMode::from_state(st, &z.id, eff).label()
+                };
                 self.draw_text(rt, br, &format!("{}  •  {} LED{}", mode_lbl, z.led_count, if z.led_count == 1 { "" } else { "s" }), &self.fonts.small, RectF::new(card.x + 62.0, card.y + 29.0, card.w - 138.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
 
                 let leds = frames.get(&z.id).map(Vec::as_slice).unwrap_or(&[]);
@@ -1608,7 +1723,7 @@ impl AppState {
                 };
                 let sub_txt = format!("{}  •  {}  •  {}/{} cfg", state_lbl, c.compatibility.label(), c.configured_zones, c.zone_count);
                 self.draw_text(rt, br, &sub_txt, &self.fonts.small, RectF::new(cr.x + 56.0, cr.y + 32.0, cr.w - 186.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-                self.draw_icon_button(rt, br, RectF::new(cr.x + cr.w - 94.0, cr.y + 18.0, 30.0, 28.0), IconGlyph::Info, 0, HitId::ControllerDetailsBtn(i));
+                self.draw_icon_button(rt, br, RectF::new(cr.x + cr.w - 94.0, cr.y + 18.0, 30.0, 28.0), IconGlyph::Info, 0, HitId::ControllerDetailsBtn(i), "Controller details");
                 self.draw_toggle(rt, br, cr.x + cr.w - 56.0, cr.y + 21.0, c.enabled, HitId::ControllerToggle(i));
             }
             let crows = ctrls.len().div_ceil(2);
@@ -1636,13 +1751,14 @@ impl AppState {
         unsafe { rt.PopAxisAlignedClip(); }
     }
 
-    // --- Focused Clean Zone Editor (drill-down when clicking a device card!) ---
+    // --- Zero-scroll Master Mode Zone Editor ---
     fn render_zone_editor(
         &mut self,
         rt: &ID2D1RenderTarget,
         br: &ID2D1SolidColorBrush,
         area: RectF,
         st: &StateFileModel,
+        ctrls: &[crate::engine::ControllerInfo],
         zones: &[ZoneInfo],
         frames: &HashMap<String, Vec<RgbColor>>,
         prog: &crate::progress::ProgressSnapshot,
@@ -1651,6 +1767,9 @@ impl AppState {
         let Some(sel_id) = self.selected_zone.clone() else { return };
         let Some(z) = zones.iter().find(|x| x.id == sel_id) else { return };
         let cfg = st.components.get(&sel_id).cloned().unwrap_or_default();
+        let master = ZoneMasterMode::from_state(st, &sel_id, cfg.mode);
+        let can_flash_save = ctrls.iter().any(|c| c.id == z.controller_id && c.capabilities.flash_save);
+        let is_alert_zone = st.gpu_thermal_alert_on_ring && st.thermal_alert_zone_id.as_deref() == Some(sel_id.as_str());
 
         // Fixed pill Back button + Title header
         let back_r = RectF::new(area.x, area.y + 8.0, 38.0, 38.0);
@@ -1662,36 +1781,33 @@ impl AppState {
             rt.DrawLine(D2D_POINT_2F { X: cx + 3.0, Y: cy - 6.0 }, D2D_POINT_2F { X: cx - 3.5, Y: cy }, br, 2.0, self.round_stroke.as_ref());
             rt.DrawLine(D2D_POINT_2F { X: cx - 3.5, Y: cy }, D2D_POINT_2F { X: cx + 3.0, Y: cy + 6.0 }, br, 2.0, self.round_stroke.as_ref());
         }
+        if bhov { self.hover_tooltip = Some(("Back to devices", back_r)); }
         self.hit_boxes.push(HitBox { rect: back_r, id: HitId::BackToDevices });
 
-        self.draw_text(rt, br, &z.name, &self.fonts.h1, RectF::new(area.x + 52.0, area.y, area.w - 502.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, &z.subtitle, &self.fonts.body, RectF::new(area.x + 52.0, area.y + 36.0, area.w - 502.0, 20.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, &z.name, &self.fonts.h1, RectF::new(area.x + 52.0, area.y, area.w - 300.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, &z.subtitle, &self.fonts.body, RectF::new(area.x + 52.0, area.y + 36.0, area.w - 300.0, 20.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
 
         if z.is_passive_header {
-            self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 210.0, area.y + 11.0, 34.0, 32.0), IconGlyph::Gear, 0, HitId::SetupSelectedZoneBtn);
+            self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 210.0, area.y + 11.0, 34.0, 32.0), IconGlyph::Gear, 0, HitId::SetupSelectedZoneBtn, "Setup header");
         }
         if self.engine.can_undo() {
-            self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 168.0, area.y + 11.0, 34.0, 32.0), IconGlyph::Undo, 0, HitId::UndoBtn);
+            self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 168.0, area.y + 11.0, 34.0, 32.0), IconGlyph::Undo, 0, HitId::UndoBtn, "Undo");
         }
-        self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 126.0, area.y + 11.0, 34.0, 32.0), IconGlyph::Reset, 2, HitId::ZoneResetBtn);
-        self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 84.0, area.y + 11.0, 34.0, 32.0), IconGlyph::Copy, 1, HitId::CopyToAllBtn);
-        self.draw_toggle(rt, br, area.x + area.w - 42.0, area.y + 16.0, cfg.mode != EffectType::Off, HitId::ZonePowerToggle);
+        self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 126.0, area.y + 11.0, 34.0, 32.0), IconGlyph::Reset, 2, HitId::ZoneResetBtn, "Reset zone");
+        self.draw_icon_button(rt, br, RectF::new(area.x + area.w - 84.0, area.y + 11.0, 34.0, 32.0), IconGlyph::Copy, 1, HitId::CopyToAllBtn, "Copy to all zones");
+        self.draw_toggle(rt, br, area.x + area.w - 42.0, area.y + 16.0, master != ZoneMasterMode::Off, HitId::ZonePowerToggle);
 
-        let y0 = area.y + 72.0;
-        let clip_r = RectF::new(area.x - 4.0, y0 - 2.0, area.w + 8.0, area.y + area.h - y0 + 16.0);
-        unsafe { rt.PushAxisAlignedClip(&clip_r.r(), windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); }
-        let sy = y0 - self.scroll_y;
-
-        // Large Interactive LED Visualizer Card (click/drag to paint!)
-        let vis = RectF::new(area.x, sy, area.w, 152.0);
+        let y0 = area.y + 70.0;
+        // Large Interactive LED Visualizer Card (click/drag to paint in Custom mode!)
+        let vis = RectF::new(area.x, y0, area.w, 146.0);
         self.fill_card(rt, br, vis, 12.0, c4(RECESSED_BG), c4(GLASS_BORDER));
         let leds = frames.get(&z.id).map(Vec::as_slice).unwrap_or(&[]);
-        let body = RectF::new(vis.x + 28.0, vis.y + 22.0, vis.w - 56.0, vis.h - 44.0);
+        let body = RectF::new(vis.x + 28.0, vis.y + 20.0, vis.w - 56.0, vis.h - 40.0);
         let cx = body.x + body.w * 0.5;
         let cy = body.y + body.h * 0.5;
 
         if z.kind == ZoneKind::Ring && z.led_count > 1 {
-            let rad = (body.h * 0.42).clamp(32.0, 56.0);
+            let rad = (body.h * 0.42).clamp(32.0, 54.0);
             let dr = ((2.0 * PI * rad / z.led_count as f32) * 0.36).clamp(5.0, 10.0);
             for i in 0..z.led_count {
                 let a = -PI / 2.0 + i as f32 * 2.0 * PI / z.led_count as f32;
@@ -1718,105 +1834,234 @@ impl AppState {
 
         if let Some(li) = self.hover_led && let Some(n) = self.led_nodes.get(li) {
             let col = frames.get(&n.zone_id).and_then(|v| v.get(n.led_index)).copied().unwrap_or(RgbColor::BLACK);
-            self.draw_text(rt, br, &format!("{}  {}", n.tooltip, col.to_hex()), &self.fonts.small, RectF::new(vis.x + 16.0, vis.y + vis.h - 24.0, vis.w - 32.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_CENTER);
+            self.draw_text(rt, br, &format!("{}  {}", n.tooltip, col.to_hex()), &self.fonts.small, RectF::new(vis.x + 16.0, vis.y + vis.h - 22.0, vis.w - 32.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_CENTER);
         }
 
-        // Clean 2-column controls below
+        // Slim Master Mode Selector Bar + Independent GPU ≥ 80°C Alert Overlay Toggle
+        let mbar = RectF::new(area.x, vis.y + vis.h + 16.0, area.w, 56.0);
+        self.fill_card(rt, br, mbar, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+        self.draw_text(rt, br, "Master mode", &self.fonts.body_semi, RectF::new(mbar.x + 20.0, mbar.y, 110.0, mbar.h), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        let combo_w = (mbar.w - 430.0).clamp(240.0, 360.0);
+        self.draw_combo(rt, br, RectF::new(mbar.x + 128.0, mbar.y + 10.0, combo_w, 36.0), master.label(), HitId::MasterModeCombo);
+        self.draw_checkbox(rt, br, mbar.x + mbar.w - 256.0, mbar.y + 16.0, 238.0, "GPU ≥ 80°C alert flash", is_alert_zone, HitId::ZoneAlertCheck);
+
+        // Contextual Controls ONLY for the selected Master Mode (everything else stays off & hidden)
+        let cy0 = mbar.y + mbar.h + 16.0;
         let gap = 16.0;
         let cw = (area.w - gap) * 0.5;
-        let cy0 = vis.y + vis.h + 18.0;
 
-        let left = RectF::new(area.x, cy0, cw, 244.0);
-        self.fill_card(rt, br, left, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
-        self.draw_text(rt, br, "Effect mode", &self.fonts.small_semi, RectF::new(left.x + 18.0, left.y + 16.0, left.w - 36.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_combo(rt, br, RectF::new(left.x + 18.0, left.y + 38.0, left.w - 36.0, 36.0), cfg.mode.label(), HitId::ModeCombo);
+        match master {
+            ZoneMasterMode::Off => {
+                let card = RectF::new(area.x, cy0, area.w, 120.0);
+                self.fill_card(rt, br, card, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                self.draw_text(rt, br, "Zone is turned off", &self.fonts.h2, RectF::new(card.x + 24.0, card.y + 30.0, card.w - 48.0, 26.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_CENTER);
+                self.draw_text(rt, br, "Choose a mode from Master mode above to configure lighting, music, progress bar or telemetry.", &self.fonts.body, RectF::new(card.x + 24.0, card.y + 62.0, card.w - 48.0, 24.0), c4(TEXT_MUTED), DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
+            ZoneMasterMode::Solid => {
+                let left = RectF::new(area.x, cy0, cw, 168.0);
+                self.fill_card(rt, br, left, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                self.draw_text(rt, br, "Solid color", &self.fonts.small_semi, RectF::new(left.x + 18.0, left.y + 18.0, left.w - 36.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                let rr = RectF::new(left.x + 18.0, left.y + 42.0, left.w - 36.0, 38.0);
+                self.fill_card(rt, br, rr, 8.0, c4(RECESSED_BG), rgba(255, 255, 255, if self.hover_id == Some(HitId::PrimaryColorBtn) { 0.24 } else { 0.11 }));
+                self.fill_card(rt, br, RectF::new(rr.x + 12.0, rr.y + 9.0, 20.0, 20.0), 4.0, rgb(cfg.primary_color), rgba(255, 255, 255, 0.40));
+                self.draw_text(rt, br, &cfg.primary_color.to_hex(), &self.fonts.body_semi, RectF::new(rr.x + 42.0, rr.y, rr.w - 50.0, 38.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.hit_boxes.push(HitBox { rect: rr, id: HitId::PrimaryColorBtn });
+                let step = (left.w - 36.0) / 8.0;
+                for (i, &sc) in QUICK_SWATCHES.iter().enumerate() {
+                    let sr = RectF::new(left.x + 18.0 + i as f32 * step + 2.0, left.y + 102.0, step - 4.0, 28.0);
+                    self.fill_card(rt, br, sr, 6.0, rgb(sc), rgba(255, 255, 255, 0.32));
+                    self.hit_boxes.push(HitBox { rect: sr, id: HitId::Swatch(i) });
+                }
 
-        self.draw_text(rt, br, "Colors", &self.fonts.small_semi, RectF::new(left.x + 18.0, left.y + 88.0, left.w - 36.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        let bw = (left.w - 46.0) * 0.5;
-        for (px, col, id) in [(left.x + 18.0, cfg.primary_color, HitId::PrimaryColorBtn), (left.x + 28.0 + bw, cfg.secondary_color, HitId::SecondaryColorBtn)] {
-            let rr = RectF::new(px, left.y + 110.0, bw, 34.0);
-            self.fill_card(rt, br, rr, 8.0, c4(RECESSED_BG), rgba(255, 255, 255, if self.hover_id == Some(id) { 0.24 } else { 0.11 }));
-            self.fill_card(rt, br, RectF::new(px + 10.0, rr.y + 8.0, 18.0, 18.0), 4.0, rgb(col), rgba(255, 255, 255, 0.40));
-            self.draw_text(rt, br, &col.to_hex(), &self.fonts.body_semi, RectF::new(px + 36.0, rr.y, bw - 42.0, 34.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-            self.hit_boxes.push(HitBox { rect: rr, id });
+                let right = RectF::new(area.x + cw + gap, cy0, cw, 168.0);
+                self.fill_card(rt, br, right, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                self.draw_text(rt, br, "Brightness", &self.fonts.small_semi, RectF::new(right.x + 18.0, right.y + 20.0, 140.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.draw_text(rt, br, &format!("{}%", cfg.brightness), &self.fonts.body_semi, RectF::new(right.x + right.w - 72.0, right.y + 18.0, 54.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                self.draw_slider(rt, br, RectF::new(right.x + 18.0, right.y + 46.0, right.w - 36.0, 24.0), cfg.brightness, 0, 100, SliderKind::Brightness);
+                if can_flash_save {
+                    self.draw_glass_button(rt, br, RectF::new(right.x + 18.0, right.y + 98.0, 196.0, 34.0), "Save to flash memory", 0, HitId::SaveFlashBtn);
+                    if let Some((msg, ok)) = &self.flash_status {
+                        self.draw_text(rt, br, msg, &self.fonts.small, RectF::new(right.x + 18.0, right.y + 138.0, right.w - 36.0, 18.0), if *ok { rgba(110, 231, 183, 1.0) } else { rgba(253, 164, 175, 1.0) }, DWRITE_TEXT_ALIGNMENT_LEADING);
+                    }
+                }
+            }
+            ZoneMasterMode::Custom => {
+                let left = RectF::new(area.x, cy0, cw, 196.0);
+                self.fill_card(rt, br, left, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                self.draw_text(rt, br, "Brush & gradient colors", &self.fonts.small_semi, RectF::new(left.x + 18.0, left.y + 16.0, left.w - 36.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                let bw = (left.w - 46.0) * 0.5;
+                for (px, col, id) in [(left.x + 18.0, cfg.primary_color, HitId::PrimaryColorBtn), (left.x + 28.0 + bw, cfg.secondary_color, HitId::SecondaryColorBtn)] {
+                    let rr = RectF::new(px, left.y + 40.0, bw, 36.0);
+                    self.fill_card(rt, br, rr, 8.0, c4(RECESSED_BG), rgba(255, 255, 255, if self.hover_id == Some(id) { 0.24 } else { 0.11 }));
+                    self.fill_card(rt, br, RectF::new(px + 10.0, rr.y + 9.0, 18.0, 18.0), 4.0, rgb(col), rgba(255, 255, 255, 0.40));
+                    self.draw_text(rt, br, &col.to_hex(), &self.fonts.body_semi, RectF::new(px + 36.0, rr.y, bw - 42.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+                    self.hit_boxes.push(HitBox { rect: rr, id });
+                }
+                let step = (left.w - 36.0) / 8.0;
+                for (i, &sc) in QUICK_SWATCHES.iter().enumerate() {
+                    let sr = RectF::new(left.x + 18.0 + i as f32 * step + 2.0, left.y + 92.0, step - 4.0, 26.0);
+                    self.fill_card(rt, br, sr, 6.0, rgb(sc), rgba(255, 255, 255, 0.32));
+                    self.hit_boxes.push(HitBox { rect: sr, id: HitId::Swatch(i) });
+                }
+                self.draw_glass_button(rt, br, RectF::new(left.x + 18.0, left.y + 136.0, bw, 34.0), if self.paint_mode { "Paint brush: On" } else { "Paint brush: Off" }, if self.paint_mode { 1 } else { 0 }, HitId::PaintModeBtn);
+                self.draw_glass_button(rt, br, RectF::new(left.x + 28.0 + bw, left.y + 136.0, bw, 34.0), "Apply gradient", 0, HitId::GradientBtn);
+
+                let right = RectF::new(area.x + cw + gap, cy0, cw, 196.0);
+                self.fill_card(rt, br, right, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                self.draw_text(rt, br, "Brightness", &self.fonts.small_semi, RectF::new(right.x + 18.0, right.y + 20.0, 140.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.draw_text(rt, br, &format!("{}%", cfg.brightness), &self.fonts.body_semi, RectF::new(right.x + right.w - 72.0, right.y + 18.0, 54.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                self.draw_slider(rt, br, RectF::new(right.x + 18.0, right.y + 46.0, right.w - 36.0, 24.0), cfg.brightness, 0, 100, SliderKind::Brightness);
+                self.draw_text(rt, br, "Click or drag across the LEDs above to paint individual pixels.", &self.fonts.small, RectF::new(right.x + 18.0, right.y + 98.0, right.w - 36.0, 22.0), c4(TEXT_MUTED), DWRITE_TEXT_ALIGNMENT_LEADING);
+            }
+            ZoneMasterMode::RainbowWave | ZoneMasterMode::Fire => {
+                let card = RectF::new(area.x, cy0, area.w, 196.0);
+                self.fill_card(rt, br, card, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                self.draw_text(rt, br, "Brightness", &self.fonts.small_semi, RectF::new(card.x + 20.0, card.y + 22.0, 140.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.draw_text(rt, br, &format!("{}%", cfg.brightness), &self.fonts.body_semi, RectF::new(card.x + card.w - 76.0, card.y + 20.0, 54.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                self.draw_slider(rt, br, RectF::new(card.x + 20.0, card.y + 48.0, card.w - 40.0, 24.0), cfg.brightness, 0, 100, SliderKind::Brightness);
+
+                self.draw_text(rt, br, "Animation speed", &self.fonts.small_semi, RectF::new(card.x + 20.0, card.y + 88.0, 160.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.draw_text(rt, br, &format!("{}%", cfg.speed), &self.fonts.body_semi, RectF::new(card.x + card.w - 76.0, card.y + 86.0, 54.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                self.draw_slider(rt, br, RectF::new(card.x + 20.0, card.y + 114.0, card.w - 40.0, 24.0), cfg.speed, 1, 100, SliderKind::Speed);
+
+                self.draw_checkbox(rt, br, card.x + 20.0, card.y + 154.0, card.w - 40.0, "Reverse effect direction", cfg.reverse, HitId::ReverseCheck);
+            }
+            ZoneMasterMode::Breathing => {
+                let left = RectF::new(area.x, cy0, cw, 196.0);
+                self.fill_card(rt, br, left, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                self.draw_text(rt, br, "Color", &self.fonts.small_semi, RectF::new(left.x + 18.0, left.y + 18.0, left.w - 36.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                let rr = RectF::new(left.x + 18.0, left.y + 42.0, left.w - 36.0, 38.0);
+                self.fill_card(rt, br, rr, 8.0, c4(RECESSED_BG), rgba(255, 255, 255, if self.hover_id == Some(HitId::PrimaryColorBtn) { 0.24 } else { 0.11 }));
+                self.fill_card(rt, br, RectF::new(rr.x + 12.0, rr.y + 9.0, 20.0, 20.0), 4.0, rgb(cfg.primary_color), rgba(255, 255, 255, 0.40));
+                self.draw_text(rt, br, &cfg.primary_color.to_hex(), &self.fonts.body_semi, RectF::new(rr.x + 42.0, rr.y, rr.w - 50.0, 38.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.hit_boxes.push(HitBox { rect: rr, id: HitId::PrimaryColorBtn });
+                let step = (left.w - 36.0) / 8.0;
+                for (i, &sc) in QUICK_SWATCHES.iter().enumerate() {
+                    let sr = RectF::new(left.x + 18.0 + i as f32 * step + 2.0, left.y + 102.0, step - 4.0, 28.0);
+                    self.fill_card(rt, br, sr, 6.0, rgb(sc), rgba(255, 255, 255, 0.32));
+                    self.hit_boxes.push(HitBox { rect: sr, id: HitId::Swatch(i) });
+                }
+
+                let right = RectF::new(area.x + cw + gap, cy0, cw, 196.0);
+                self.fill_card(rt, br, right, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                self.draw_text(rt, br, "Brightness", &self.fonts.small_semi, RectF::new(right.x + 18.0, right.y + 20.0, 140.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.draw_text(rt, br, &format!("{}%", cfg.brightness), &self.fonts.body_semi, RectF::new(right.x + right.w - 72.0, right.y + 18.0, 54.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                self.draw_slider(rt, br, RectF::new(right.x + 18.0, right.y + 46.0, right.w - 36.0, 24.0), cfg.brightness, 0, 100, SliderKind::Brightness);
+
+                self.draw_text(rt, br, "Animation speed", &self.fonts.small_semi, RectF::new(right.x + 18.0, right.y + 88.0, 160.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.draw_text(rt, br, &format!("{}%", cfg.speed), &self.fonts.body_semi, RectF::new(right.x + right.w - 72.0, right.y + 86.0, 54.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                self.draw_slider(rt, br, RectF::new(right.x + 18.0, right.y + 114.0, right.w - 36.0, 24.0), cfg.speed, 1, 100, SliderKind::Speed);
+
+                self.draw_checkbox(rt, br, right.x + 18.0, right.y + 154.0, right.w - 36.0, "Reverse effect direction", cfg.reverse, HitId::ReverseCheck);
+            }
+            ZoneMasterMode::TwoToneFlow | ZoneMasterMode::Comet | ZoneMasterMode::CyberPulse => {
+                let left = RectF::new(area.x, cy0, cw, 196.0);
+                self.fill_card(rt, br, left, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                self.draw_text(rt, br, "Colors", &self.fonts.small_semi, RectF::new(left.x + 18.0, left.y + 18.0, left.w - 36.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                let bw = (left.w - 46.0) * 0.5;
+                for (px, col, id) in [(left.x + 18.0, cfg.primary_color, HitId::PrimaryColorBtn), (left.x + 28.0 + bw, cfg.secondary_color, HitId::SecondaryColorBtn)] {
+                    let rr = RectF::new(px, left.y + 42.0, bw, 38.0);
+                    self.fill_card(rt, br, rr, 8.0, c4(RECESSED_BG), rgba(255, 255, 255, if self.hover_id == Some(id) { 0.24 } else { 0.11 }));
+                    self.fill_card(rt, br, RectF::new(px + 10.0, rr.y + 10.0, 18.0, 18.0), 4.0, rgb(col), rgba(255, 255, 255, 0.40));
+                    self.draw_text(rt, br, &col.to_hex(), &self.fonts.body_semi, RectF::new(px + 36.0, rr.y, bw - 42.0, 38.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+                    self.hit_boxes.push(HitBox { rect: rr, id });
+                }
+                let step = (left.w - 36.0) / 8.0;
+                for (i, &sc) in QUICK_SWATCHES.iter().enumerate() {
+                    let sr = RectF::new(left.x + 18.0 + i as f32 * step + 2.0, left.y + 102.0, step - 4.0, 28.0);
+                    self.fill_card(rt, br, sr, 6.0, rgb(sc), rgba(255, 255, 255, 0.32));
+                    self.hit_boxes.push(HitBox { rect: sr, id: HitId::Swatch(i) });
+                }
+
+                let right = RectF::new(area.x + cw + gap, cy0, cw, 196.0);
+                self.fill_card(rt, br, right, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                self.draw_text(rt, br, "Brightness", &self.fonts.small_semi, RectF::new(right.x + 18.0, right.y + 20.0, 140.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.draw_text(rt, br, &format!("{}%", cfg.brightness), &self.fonts.body_semi, RectF::new(right.x + right.w - 72.0, right.y + 18.0, 54.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                self.draw_slider(rt, br, RectF::new(right.x + 18.0, right.y + 46.0, right.w - 36.0, 24.0), cfg.brightness, 0, 100, SliderKind::Brightness);
+
+                self.draw_text(rt, br, "Animation speed", &self.fonts.small_semi, RectF::new(right.x + 18.0, right.y + 88.0, 160.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.draw_text(rt, br, &format!("{}%", cfg.speed), &self.fonts.body_semi, RectF::new(right.x + right.w - 72.0, right.y + 86.0, 54.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                self.draw_slider(rt, br, RectF::new(right.x + 18.0, right.y + 114.0, right.w - 36.0, 24.0), cfg.speed, 1, 100, SliderKind::Speed);
+
+                self.draw_checkbox(rt, br, right.x + 18.0, right.y + 154.0, right.w - 36.0, "Reverse effect direction", cfg.reverse, HitId::ReverseCheck);
+            }
+            ZoneMasterMode::MusicSpectrum | ZoneMasterMode::MusicBassPulse | ZoneMasterMode::MusicMeter => {
+                let left = RectF::new(area.x, cy0, cw, 174.0);
+                self.fill_card(rt, br, left, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                self.draw_text(rt, br, "Audio colors", &self.fonts.small_semi, RectF::new(left.x + 18.0, left.y + 18.0, left.w - 36.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                let bw = (left.w - 46.0) * 0.5;
+                for (px, col, id) in [(left.x + 18.0, cfg.primary_color, HitId::PrimaryColorBtn), (left.x + 28.0 + bw, cfg.secondary_color, HitId::SecondaryColorBtn)] {
+                    let rr = RectF::new(px, left.y + 42.0, bw, 38.0);
+                    self.fill_card(rt, br, rr, 8.0, c4(RECESSED_BG), rgba(255, 255, 255, if self.hover_id == Some(id) { 0.24 } else { 0.11 }));
+                    self.fill_card(rt, br, RectF::new(px + 10.0, rr.y + 10.0, 18.0, 18.0), 4.0, rgb(col), rgba(255, 255, 255, 0.40));
+                    self.draw_text(rt, br, &col.to_hex(), &self.fonts.body_semi, RectF::new(px + 36.0, rr.y, bw - 42.0, 38.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+                    self.hit_boxes.push(HitBox { rect: rr, id });
+                }
+                let step = (left.w - 36.0) / 8.0;
+                for (i, &sc) in QUICK_SWATCHES.iter().enumerate() {
+                    let sr = RectF::new(left.x + 18.0 + i as f32 * step + 2.0, left.y + 102.0, step - 4.0, 28.0);
+                    self.fill_card(rt, br, sr, 6.0, rgb(sc), rgba(255, 255, 255, 0.32));
+                    self.hit_boxes.push(HitBox { rect: sr, id: HitId::Swatch(i) });
+                }
+
+                let right = RectF::new(area.x + cw + gap, cy0, cw, 174.0);
+                self.fill_card(rt, br, right, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                self.draw_text(rt, br, "Brightness", &self.fonts.small_semi, RectF::new(right.x + 18.0, right.y + 20.0, 140.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.draw_text(rt, br, &format!("{}%", cfg.brightness), &self.fonts.body_semi, RectF::new(right.x + right.w - 72.0, right.y + 18.0, 54.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                self.draw_slider(rt, br, RectF::new(right.x + 18.0, right.y + 46.0, right.w - 36.0, 24.0), cfg.brightness, 0, 100, SliderKind::Brightness);
+                self.draw_checkbox(rt, br, right.x + 18.0, right.y + 102.0, right.w - 36.0, "Reverse effect direction", cfg.reverse, HitId::ReverseCheck);
+            }
+            ZoneMasterMode::ProgressBar => {
+                let is_prog_pri = st.auto_case_progress_overlay && st.progress_zone_id.as_deref() == Some(sel_id.as_str());
+                let is_prog_mir = st.mirror_progress_to_cooler_ring && st.progress_mirror_zone_id.as_deref() == Some(sel_id.as_str());
+                let left = RectF::new(area.x, cy0, cw, 182.0);
+                self.fill_card(rt, br, left, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                self.draw_icon_badge(rt, br, left.x + 18.0, left.y + 16.0, 32.0, RgbColor::new(56, 189, 248), IconGlyph::Progress);
+                self.draw_text(rt, br, "Progress bar", &self.fonts.card_title, RectF::new(left.x + 60.0, left.y + 14.0, left.w - 80.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.draw_text(rt, br, "Steam downloads, file copies, renders & CLI --progress.", &self.fonts.small, RectF::new(left.x + 60.0, left.y + 34.0, left.w - 80.0, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                let hbw = (left.w - 48.0) * 0.5;
+                self.draw_checkbox(rt, br, left.x + 18.0, left.y + 68.0, hbw, "Primary", is_prog_pri, HitId::ZoneProgPrimaryCheck);
+                self.draw_checkbox(rt, br, left.x + 28.0 + hbw, left.y + 68.0, hbw, "Mirror", is_prog_mir, HitId::ZoneProgMirrorCheck);
+                self.draw_checkbox(rt, br, left.x + 18.0, left.y + 98.0, left.w - 110.0, "Fill from bottom to top", st.progress_bottom_to_top, HitId::BottomUpCheck);
+                if prog.source_app == "Preview Demo" || prog.source_app == "CLI / Script" {
+                    self.draw_glass_button(rt, br, RectF::new(left.x + left.w - 86.0, left.y + 96.0, 68.0, 24.0), "Stop", 2, HitId::StopTestBtn);
+                }
+                let tbw = (left.w - 52.0) / 3.0;
+                self.draw_glass_button(rt, br, RectF::new(left.x + 18.0, left.y + 134.0, tbw, 32.0), "Download", 1, HitId::TestDownloadBtn);
+                self.draw_glass_button(rt, br, RectF::new(left.x + 26.0 + tbw, left.y + 134.0, tbw, 32.0), "File copy", 0, HitId::TestCopyBtn);
+                self.draw_glass_button(rt, br, RectF::new(left.x + 34.0 + tbw * 2.0, left.y + 134.0, tbw, 32.0), "Render", 0, HitId::TestRenderBtn);
+
+                let right = RectF::new(area.x + cw + gap, cy0, cw, 182.0);
+                self.fill_card(rt, br, right, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                self.draw_text(rt, br, "Brightness", &self.fonts.small_semi, RectF::new(right.x + 18.0, right.y + 20.0, 140.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.draw_text(rt, br, &format!("{}%", cfg.brightness), &self.fonts.body_semi, RectF::new(right.x + right.w - 72.0, right.y + 18.0, 54.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                self.draw_slider(rt, br, RectF::new(right.x + 18.0, right.y + 46.0, right.w - 36.0, 24.0), cfg.brightness, 0, 100, SliderKind::Brightness);
+                self.draw_text(rt, br, "All other lighting effects stay paused while Progress Bar is active.", &self.fonts.small, RectF::new(right.x + 18.0, right.y + 102.0, right.w - 36.0, 22.0), c4(TEXT_MUTED), DWRITE_TEXT_ALIGNMENT_LEADING);
+            }
+            ZoneMasterMode::TelemetryGauge => {
+                let left = RectF::new(area.x, cy0, cw, 174.0);
+                self.fill_card(rt, br, left, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                let t_sub = if tel.has_gpu {
+                    format!("Live: GPU {}°C ({}%)  •  CPU {}%", tel.gpu_temp_c, tel.gpu_load_pct, tel.cpu_load_pct)
+                } else {
+                    format!("Live: GPU N/A  •  CPU {}%", tel.cpu_load_pct)
+                };
+                self.draw_icon_badge(rt, br, left.x + 18.0, left.y + 16.0, 32.0, RgbColor::new(245, 166, 35), IconGlyph::Gauge);
+                self.draw_text(rt, br, "Telemetry gauge", &self.fonts.card_title, RectF::new(left.x + 60.0, left.y + 14.0, left.w - 80.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.draw_text(rt, br, &t_sub, &self.fonts.small, RectF::new(left.x + 60.0, left.y + 34.0, left.w - 80.0, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.draw_text(rt, br, "Idle gauge metric", &self.fonts.small_semi, RectF::new(left.x + 18.0, left.y + 62.0, left.w - 36.0, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.draw_combo(rt, br, RectF::new(left.x + 18.0, left.y + 82.0, left.w - 36.0, 36.0), st.idle_telemetry_mode.label(), HitId::IdleTelemetryCombo);
+                self.draw_checkbox(rt, br, left.x + 18.0, left.y + 130.0, left.w - 36.0, "Fill from bottom to top", st.progress_bottom_to_top, HitId::BottomUpCheck);
+
+                let right = RectF::new(area.x + cw + gap, cy0, cw, 174.0);
+                self.fill_card(rt, br, right, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                self.draw_text(rt, br, "Brightness", &self.fonts.small_semi, RectF::new(right.x + 18.0, right.y + 20.0, 140.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+                self.draw_text(rt, br, &format!("{}%", cfg.brightness), &self.fonts.body_semi, RectF::new(right.x + right.w - 72.0, right.y + 18.0, 54.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_TRAILING);
+                self.draw_slider(rt, br, RectF::new(right.x + 18.0, right.y + 46.0, right.w - 36.0, 24.0), cfg.brightness, 0, 100, SliderKind::Brightness);
+                self.draw_text(rt, br, "All other lighting effects stay paused while Telemetry Gauge is active.", &self.fonts.small, RectF::new(right.x + 18.0, right.y + 102.0, right.w - 36.0, 22.0), c4(TEXT_MUTED), DWRITE_TEXT_ALIGNMENT_LEADING);
+            }
         }
-        let step = (left.w - 36.0) / 8.0;
-        for (i, &sc) in QUICK_SWATCHES.iter().enumerate() {
-            let sr = RectF::new(left.x + 18.0 + i as f32 * step + 2.0, left.y + 158.0, step - 4.0, 24.0);
-            self.fill_card(rt, br, sr, 6.0, rgb(sc), rgba(255, 255, 255, 0.32));
-            self.hit_boxes.push(HitBox { rect: sr, id: HitId::Swatch(i) });
-        }
-        self.draw_glass_button(rt, br, RectF::new(left.x + 18.0, left.y + 196.0, bw, 32.0), if self.paint_mode { "Paint brush: On" } else { "Paint brush: Off" }, if self.paint_mode { 1 } else { 0 }, HitId::PaintModeBtn);
-        self.draw_glass_button(rt, br, RectF::new(left.x + 28.0 + bw, left.y + 196.0, bw, 32.0), "Apply gradient", 0, HitId::GradientBtn);
-
-        let right = RectF::new(area.x + cw + gap, cy0, cw, 244.0);
-        self.fill_card(rt, br, right, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
-        self.draw_text(rt, br, "Brightness", &self.fonts.small_semi, RectF::new(right.x + 18.0, right.y + 20.0, 140.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, &format!("{}%", cfg.brightness), &self.fonts.body_semi, RectF::new(right.x + right.w - 72.0, right.y + 18.0, 54.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_TRAILING);
-        self.draw_slider(rt, br, RectF::new(right.x + 18.0, right.y + 46.0, right.w - 36.0, 24.0), cfg.brightness, 0, 100, SliderKind::Brightness);
-
-        self.draw_text(rt, br, "Animation speed", &self.fonts.small_semi, RectF::new(right.x + 18.0, right.y + 88.0, 160.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, &format!("{}%", cfg.speed), &self.fonts.body_semi, RectF::new(right.x + right.w - 72.0, right.y + 86.0, 54.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_TRAILING);
-        self.draw_slider(rt, br, RectF::new(right.x + 18.0, right.y + 114.0, right.w - 36.0, 24.0), cfg.speed, 1, 100, SliderKind::Speed);
-
-        self.draw_checkbox(rt, br, right.x + 18.0, right.y + 162.0, right.w - 36.0, "Reverse effect direction", cfg.reverse, HitId::ReverseCheck);
-
-        // Per-device Automation row (Progress bar + Telemetry & alerts right inside this device!)
-        let ay = cy0 + 260.0;
-        let is_prog_pri = st.auto_case_progress_overlay && st.progress_zone_id.as_deref() == Some(sel_id.as_str());
-        let is_prog_mir = st.mirror_progress_to_cooler_ring && st.progress_mirror_zone_id.as_deref() == Some(sel_id.as_str());
-        let pcard = RectF::new(area.x, ay, cw, 162.0);
-        self.fill_card(rt, br, pcard, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
-        self.draw_icon_badge(rt, br, pcard.x + 18.0, pcard.y + 14.0, 32.0, RgbColor::new(56, 189, 248), IconGlyph::Progress);
-        self.draw_text(rt, br, "Progress bar (this device)", &self.fonts.card_title, RectF::new(pcard.x + 60.0, pcard.y + 13.0, pcard.w - 80.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, "Steam downloads, file copies, renders & CLI --progress.", &self.fonts.small, RectF::new(pcard.x + 60.0, pcard.y + 32.0, pcard.w - 80.0, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        let hbw = (pcard.w - 48.0) * 0.5;
-        self.draw_checkbox(rt, br, pcard.x + 18.0, pcard.y + 62.0, hbw, "Primary progress bar", is_prog_pri, HitId::ZoneProgPrimaryCheck);
-        self.draw_checkbox(rt, br, pcard.x + 28.0 + hbw, pcard.y + 62.0, hbw, "Mirror progress bar", is_prog_mir, HitId::ZoneProgMirrorCheck);
-        self.draw_checkbox(rt, br, pcard.x + 18.0, pcard.y + 90.0, pcard.w - 110.0, "Fill from bottom to top", st.progress_bottom_to_top, HitId::BottomUpCheck);
-        if prog.source_app == "Preview Demo" || prog.source_app == "CLI / Script" {
-            self.draw_glass_button(rt, br, RectF::new(pcard.x + pcard.w - 86.0, pcard.y + 88.0, 68.0, 24.0), "Stop", 2, HitId::StopTestBtn);
-        }
-        let tbw = (pcard.w - 52.0) / 3.0;
-        self.draw_glass_button(rt, br, RectF::new(pcard.x + 18.0, pcard.y + 120.0, tbw, 30.0), "Download", 1, HitId::TestDownloadBtn);
-        self.draw_glass_button(rt, br, RectF::new(pcard.x + 26.0 + tbw, pcard.y + 120.0, tbw, 30.0), "File copy", 0, HitId::TestCopyBtn);
-        self.draw_glass_button(rt, br, RectF::new(pcard.x + 34.0 + tbw * 2.0, pcard.y + 120.0, tbw, 30.0), "Render", 0, HitId::TestRenderBtn);
-
-        let is_tel_zone = st.telemetry_enabled && st.telemetry_zone_id.as_deref() == Some(sel_id.as_str());
-        let is_alert_zone = st.gpu_thermal_alert_on_ring && st.thermal_alert_zone_id.as_deref() == Some(sel_id.as_str());
-        let tcard = RectF::new(area.x + cw + gap, ay, cw, 162.0);
-        self.fill_card(rt, br, tcard, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
-        let t_sub = if !st.telemetry_enabled {
-            "Telemetry paused (0% sensor overhead).".into()
-        } else if tel.has_gpu {
-            format!("Live: GPU {}°C ({}%)  •  CPU {}%", tel.gpu_temp_c, tel.gpu_load_pct, tel.cpu_load_pct)
-        } else {
-            format!("Live: GPU N/A  •  CPU {}%", tel.cpu_load_pct)
-        };
-        self.draw_icon_badge(rt, br, tcard.x + 18.0, tcard.y + 14.0, 32.0, RgbColor::new(245, 166, 35), IconGlyph::Gauge);
-        self.draw_text(rt, br, "Telemetry & alerts (this device)", &self.fonts.card_title, RectF::new(tcard.x + 60.0, tcard.y + 13.0, tcard.w - 80.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, &t_sub, &self.fonts.small, RectF::new(tcard.x + 60.0, tcard.y + 32.0, tcard.w - 80.0, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, "Idle gauge metric (on this device)", &self.fonts.small_semi, RectF::new(tcard.x + 18.0, tcard.y + 58.0, tcard.w - 36.0, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        let metric_lbl = if is_tel_zone { st.idle_telemetry_mode.label() } else { "Off (Not assigned)" };
-        self.draw_combo(rt, br, RectF::new(tcard.x + 18.0, tcard.y + 78.0, tcard.w - 36.0, 34.0), metric_lbl, HitId::IdleTelemetryCombo);
-        self.draw_checkbox(rt, br, tcard.x + 18.0, tcard.y + 124.0, tcard.w - 36.0, "Flash bright red when GPU ≥ 80°C", is_alert_zone, HitId::ZoneAlertCheck);
-
-        // Boot hardware flash save (this device)
-        let fh = if self.flash_status.is_some() { 86.0 } else { 64.0 };
-        let fl = RectF::new(area.x, ay + 178.0, area.w, fh);
-        self.fill_card(rt, br, fl, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
-        self.draw_icon_badge(rt, br, fl.x + 18.0, fl.y + 15.0, 32.0, RgbColor::new(69, 191, 200), IconGlyph::Board);
-        self.draw_text(rt, br, "Boot hardware flash", &self.fonts.card_title, RectF::new(fl.x + 60.0, fl.y + 12.0, fl.w - 280.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, "Save this zone's primary color to controller flash memory (when supported).", &self.fonts.small, RectF::new(fl.x + 60.0, fl.y + 32.0, fl.w - 280.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_glass_button(rt, br, RectF::new(fl.x + fl.w - 196.0, fl.y + 15.0, 178.0, 34.0), "Save to flash memory", 0, HitId::SaveFlashBtn);
-        if let Some((msg, ok)) = &self.flash_status {
-            self.draw_text(rt, br, msg, &self.fonts.small, RectF::new(fl.x + 60.0, fl.y + 56.0, fl.w - 80.0, 18.0), if *ok { rgba(110, 231, 183, 1.0) } else { rgba(253, 164, 175, 1.0) }, DWRITE_TEXT_ALIGNMENT_LEADING);
-        }
-
-        let total_h = (fl.y + fl.h + 24.0 + self.scroll_y) - y0;
-        let max_scroll = (total_h - (area.y + area.h - y0)).max(0.0);
-        if self.scroll_y > max_scroll { self.scroll_y = max_scroll; }
-        unsafe { rt.PopAxisAlignedClip(); }
+        self.scroll_y = 0.0;
     }
 
     fn draw_paint_circle(&mut self, rt: &ID2D1RenderTarget, br: &ID2D1SolidColorBrush, cx: f32, cy: f32, r: f32, col: RgbColor, zone_id: &str, idx: usize, zname: &str) {
@@ -2234,6 +2479,23 @@ impl AppState {
         }
     }
 
+    fn render_tooltip_overlay(&mut self, rt: &ID2D1RenderTarget, br: &ID2D1SolidColorBrush) {
+        if self.dropdown.is_some() { return; }
+        let Some((text, anchor)) = self.hover_tooltip else { return };
+        let est_w = (text.chars().count() as f32 * 6.8 + 20.0).clamp(58.0, 220.0);
+        let th = 26.0;
+        let mut tx = anchor.x + (anchor.w - est_w) * 0.5;
+        tx = tx.clamp(8.0, (self.client_w - est_w - 8.0).max(8.0));
+        let ty = if anchor.y + anchor.h + 6.0 + th > self.client_h - 8.0 {
+            (anchor.y - th - 6.0).max(8.0)
+        } else {
+            anchor.y + anchor.h + 6.0
+        };
+        let tr = RectF::new(tx, ty, est_w, th);
+        self.fill_card(rt, br, tr, 6.0, rgba(16, 20, 28, 0.96), rgba(255, 255, 255, 0.22));
+        self.draw_text(rt, br, text, &self.fonts.small_semi, tr, c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+
     // --- Hit-testing & Actions ---
     fn hit_test(&self, px: f32, py: f32) -> Option<HitId> {
         if let Some(dd) = &self.dropdown {
@@ -2332,6 +2594,7 @@ impl AppState {
 
     fn open_dropdown(&mut self, kind: DropdownKind) {
         let anchor_id = match kind {
+            DropdownKind::MasterMode => HitId::MasterModeCombo,
             DropdownKind::EffectMode => HitId::ModeCombo,
             DropdownKind::GlobalEffect => HitId::GlobalEffectCombo,
             DropdownKind::PresetList => HitId::PresetCombo,
@@ -2354,6 +2617,18 @@ impl AppState {
             (v, sel)
         };
         let (items, sel) = match kind {
+            DropdownKind::MasterMode => {
+                let cur = self.selected_zone.as_deref()
+                    .map(|id| {
+                        let cm = st.components.get(id).map(|c| c.mode).unwrap_or(EffectType::Off);
+                        ZoneMasterMode::from_state(&st, id, cm)
+                    })
+                    .unwrap_or(ZoneMasterMode::Off);
+                (
+                    ZoneMasterMode::ALL.iter().map(|m| (m.label().to_string(), None)).collect(),
+                    ZoneMasterMode::ALL.iter().position(|m| *m == cur).unwrap_or(0),
+                )
+            }
             DropdownKind::EffectMode => {
                 let cur = self.selected_zone.as_deref().and_then(|id| st.components.get(id)).map(|c| c.mode).unwrap_or(EffectType::Off);
                 (EffectType::ALL.iter().map(|(_, l)| (l.to_string(), None)).collect(), EffectType::ALL.iter().position(|(m, _)| *m == cur).unwrap_or(0))
@@ -2514,13 +2789,31 @@ impl AppState {
             }
             HitId::ZonePowerToggle => {
                 if let Some(zone) = self.selected_zone.clone() {
-                    let cur = self.engine.get_config(&zone).mode;
-                    if cur == EffectType::Off {
+                    let st = self.engine.snapshot_state();
+                    let cur_eff = self.engine.get_config(&zone).mode;
+                    let cur_master = ZoneMasterMode::from_state(&st, &zone, cur_eff);
+                    if cur_master == ZoneMasterMode::Off {
                         self.engine.ensure_lighting_ready(false);
                         let restore = self.last_active_mode.get(&zone).copied().filter(|&m| m != EffectType::Off).unwrap_or(EffectType::Solid);
                         self.engine.update_component(&zone, true, |c| c.mode = restore);
                     } else {
-                        self.last_active_mode.insert(zone.clone(), cur);
+                        if cur_eff != EffectType::Off {
+                            self.last_active_mode.insert(zone.clone(), cur_eff);
+                        }
+                        self.engine.update_state(|s| {
+                            if s.progress_zone_id.as_deref() == Some(zone.as_str()) {
+                                s.progress_zone_id = None;
+                                s.auto_case_progress_overlay = false;
+                            }
+                            if s.progress_mirror_zone_id.as_deref() == Some(zone.as_str()) {
+                                s.progress_mirror_zone_id = None;
+                                s.mirror_progress_to_cooler_ring = false;
+                            }
+                            if s.telemetry_zone_id.as_deref() == Some(zone.as_str()) {
+                                s.telemetry_zone_id = None;
+                                if !s.gpu_thermal_alert_on_ring { s.telemetry_enabled = false; }
+                            }
+                        });
                         self.engine.update_component(&zone, true, |c| c.mode = EffectType::Off);
                     }
                 }
@@ -2528,6 +2821,7 @@ impl AppState {
             HitId::CopyToAllBtn => { if let Some(z) = self.selected_zone.clone() { self.engine.ensure_lighting_ready(false); self.engine.apply_style_to_all(&z); } }
             HitId::ZoneResetBtn => { if let Some(z) = self.selected_zone.clone() { self.engine.reset_zone(&z); } }
             HitId::UndoBtn => { let _ = self.engine.undo_last_edit(); }
+            HitId::MasterModeCombo => { if !was_dd { self.open_dropdown(DropdownKind::MasterMode); } }
             HitId::ModeCombo => { if !was_dd { self.open_dropdown(DropdownKind::EffectMode); } }
             HitId::PrimaryColorBtn => {
                 if let Some(z) = self.selected_zone.clone() && let Some(c) = self.pick_color(self.engine.get_config(&z).primary_color) {
@@ -2775,6 +3069,65 @@ impl AppState {
             HitId::DropdownItem(idx) => {
                 if let Some(dd) = self.dropdown.take() && let Some((val, opt_id)) = dd.items.get(idx).cloned() {
                     match dd.kind {
+                        DropdownKind::MasterMode => {
+                            if let Some(&mm) = ZoneMasterMode::ALL.get(idx) && let Some(z) = self.selected_zone.clone() {
+                                match mm {
+                                    ZoneMasterMode::ProgressBar => {
+                                        self.engine.ensure_lighting_ready(false);
+                                        self.engine.update_state(|s| {
+                                            if s.telemetry_zone_id.as_deref() == Some(z.as_str()) {
+                                                s.telemetry_zone_id = None;
+                                                if !s.gpu_thermal_alert_on_ring { s.telemetry_enabled = false; }
+                                            }
+                                            s.auto_case_progress_overlay = true;
+                                            s.progress_zone_id = Some(z.clone());
+                                        });
+                                        self.engine.update_component(&z, true, |c| c.mode = EffectType::Off);
+                                    }
+                                    ZoneMasterMode::TelemetryGauge => {
+                                        self.engine.ensure_lighting_ready(false);
+                                        self.engine.update_state(|s| {
+                                            if s.progress_zone_id.as_deref() == Some(z.as_str()) {
+                                                s.progress_zone_id = None;
+                                                s.auto_case_progress_overlay = false;
+                                            }
+                                            if s.progress_mirror_zone_id.as_deref() == Some(z.as_str()) {
+                                                s.progress_mirror_zone_id = None;
+                                                s.mirror_progress_to_cooler_ring = false;
+                                            }
+                                            if s.idle_telemetry_mode == IdleTelemetryMode::Off {
+                                                s.idle_telemetry_mode = IdleTelemetryMode::SmartMax;
+                                            }
+                                            s.telemetry_enabled = true;
+                                            s.telemetry_zone_id = Some(z.clone());
+                                        });
+                                        self.engine.update_component(&z, true, |c| c.mode = EffectType::Off);
+                                    }
+                                    other => {
+                                        let eff = other.to_effect().unwrap_or(EffectType::Off);
+                                        self.engine.update_state(|s| {
+                                            if s.progress_zone_id.as_deref() == Some(z.as_str()) {
+                                                s.progress_zone_id = None;
+                                                s.auto_case_progress_overlay = false;
+                                            }
+                                            if s.progress_mirror_zone_id.as_deref() == Some(z.as_str()) {
+                                                s.progress_mirror_zone_id = None;
+                                                s.mirror_progress_to_cooler_ring = false;
+                                            }
+                                            if s.telemetry_zone_id.as_deref() == Some(z.as_str()) {
+                                                s.telemetry_zone_id = None;
+                                                if !s.gpu_thermal_alert_on_ring { s.telemetry_enabled = false; }
+                                            }
+                                        });
+                                        if eff != EffectType::Off {
+                                            self.engine.ensure_lighting_ready(eff.is_music());
+                                            self.last_active_mode.insert(z.clone(), eff);
+                                        }
+                                        self.engine.update_component(&z, true, |c| c.mode = eff);
+                                    }
+                                }
+                            }
+                        }
                         DropdownKind::EffectMode => {
                             if let Some(&(m, _)) = EffectType::ALL.get(idx) && let Some(z) = self.selected_zone.clone() {
                                 if m != EffectType::Off { self.engine.ensure_lighting_ready(m.is_music()); self.last_active_mode.insert(z.clone(), m); }

@@ -337,6 +337,9 @@ enum HitId {
     StartupToggle,
     PipeServerToggle,
     OpenRgbToggle,
+    AutoUpdateToggle,
+    CheckUpdateBtn,
+    ApplyUpdateBtn,
     // Dropdown
     DropdownItem(usize),
     // Setup Wizard Modal
@@ -441,6 +444,14 @@ struct SetupWizard {
     filtered_model_ids: Vec<String>,
 }
 
+#[derive(Default)]
+struct UpdateUiState {
+    checking: bool,
+    downloading: bool,
+    available: Option<crate::updater::UpdateInfo>,
+    status: Option<(String, bool)>,
+}
+
 struct DiscoveryModal {
     scroll: usize,
     controller_ids: Vec<String>,
@@ -514,6 +525,7 @@ pub struct AppState {
     custom_colors: [COLORREF; 16],
     timer_interval_ms: u32,
     start_minimized: bool,
+    update_state: Arc<Mutex<UpdateUiState>>,
 }
 
 fn c4(t: (u8, u8, u8, f32)) -> D2D1_COLOR_F {
@@ -693,6 +705,7 @@ impl AppState {
             custom_colors,
             timer_interval_ms: 0,
             start_minimized,
+            update_state: Arc::new(Mutex::new(UpdateUiState::default())),
         });
 
         unsafe {
@@ -713,6 +726,10 @@ impl AppState {
 
         if !start_minimized {
             state.set_timer_rate(33);
+        }
+        #[cfg(not(test))]
+        if state.engine.snapshot_state().auto_update_check {
+            state.spawn_update_check(true);
         }
         state.update_tray_tooltip();
         state
@@ -1592,6 +1609,16 @@ impl AppState {
             cy += 60.0;
         }
 
+        let update_avail = self.update_state.lock().ok().and_then(|u| u.available.clone());
+        if let Some(upd) = update_avail {
+            let ur = RectF::new(area.x, cy, area.w, 46.0);
+            self.fill_card(rt, br, ur, 12.0, rgba(52, 211, 153, 0.12), rgba(74, 222, 128, 0.42));
+            let msg = format!("Update available: SpiderRGB v{} (current v{})", upd.version, env!("CARGO_PKG_VERSION"));
+            self.draw_text(rt, br, &msg, &self.fonts.body_semi, RectF::new(ur.x + 18.0, ur.y, ur.w - 190.0, ur.h), rgba(167, 243, 208, 1.0), DWRITE_TEXT_ALIGNMENT_LEADING);
+            self.draw_glass_button(rt, br, RectF::new(ur.x + ur.w - 160.0, ur.y + 8.0, 144.0, 30.0), "Update & restart", 1, HitId::ApplyUpdateBtn);
+            cy += 58.0;
+        }
+
         let cfg_status = self.engine.config_load_status();
         if matches!(cfg_status, crate::engine::ConfigLoadStatus::Invalid | crate::engine::ConfigLoadStatus::RecoveredFromBackup) {
             let br_r = RectF::new(area.x, cy, area.w, 48.0);
@@ -2146,7 +2173,37 @@ impl AppState {
         self.draw_text(rt, br, "Games & creative apps", &self.fonts.small_semi, RectF::new(af.x + 36.0 + hw, af.y + 68.0, hw, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
         self.draw_combo(rt, br, RectF::new(af.x + 36.0 + hw, af.y + 90.0, hw, 36.0), &st.gaming_preset, HitId::GameFocusCombo);
 
-        let cfg = RectF::new(area.x, sy + 480.0, area.w, 72.0);
+        let (upd_checking, upd_downloading, upd_avail, upd_status) = self
+            .update_state
+            .lock()
+            .map(|u| (u.checking, u.downloading, u.available.clone(), u.status.clone()))
+            .unwrap_or((false, false, None, None));
+        let upd_card = RectF::new(area.x, sy + 480.0, area.w, 72.0);
+        self.fill_card(rt, br, upd_card, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+        let upd_desc = if upd_downloading {
+            "Downloading update and preparing restart…".into()
+        } else if upd_checking {
+            "Checking GitHub Releases for updates…".into()
+        } else if let Some(info) = &upd_avail {
+            format!("Update available: v{} (current v{}).", info.version, env!("CARGO_PKG_VERSION"))
+        } else if let Some((msg, _)) = &upd_status {
+            msg.clone()
+        } else if st.auto_update_check {
+            format!("v{} — checks GitHub Releases automatically on launch.", env!("CARGO_PKG_VERSION"))
+        } else {
+            format!("v{} — automatic update checks are off.", env!("CARGO_PKG_VERSION"))
+        };
+        self.draw_icon_badge(rt, br, upd_card.x + 18.0, upd_card.y + 19.0, 34.0, RgbColor::new(74, 222, 128), IconGlyph::Spark);
+        self.draw_text(rt, br, "Automatic updates", &self.fonts.card_title, RectF::new(upd_card.x + 64.0, upd_card.y + 16.0, upd_card.w - 380.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, &upd_desc, &self.fonts.small, RectF::new(upd_card.x + 64.0, upd_card.y + 36.0, upd_card.w - 380.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        if upd_avail.is_some() && !upd_downloading {
+            self.draw_glass_button(rt, br, RectF::new(upd_card.x + upd_card.w - 310.0, upd_card.y + 20.0, 138.0, 32.0), "Update & restart", 1, HitId::ApplyUpdateBtn);
+        } else {
+            self.draw_glass_button(rt, br, RectF::new(upd_card.x + upd_card.w - 270.0, upd_card.y + 20.0, 98.0, 32.0), if upd_checking { "Checking…" } else { "Check now" }, 0, HitId::CheckUpdateBtn);
+        }
+        self.draw_toggle(rt, br, upd_card.x + upd_card.w - 60.0, upd_card.y + 25.0, st.auto_update_check, HitId::AutoUpdateToggle);
+
+        let cfg = RectF::new(area.x, sy + 564.0, area.w, 72.0);
         self.fill_card(rt, br, cfg, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
         let cst = self.engine.config_load_status().label();
         let bak = if self.engine.backup_exists() { "available" } else { "none yet" };
@@ -2158,9 +2215,9 @@ impl AppState {
         }
         self.draw_glass_button(rt, br, RectF::new(cfg.x + cfg.w - 110.0, cfg.y + 20.0, 92.0, 32.0), "Reset", 2, HitId::ResetConfigBtn);
 
-        let code = RectF::new(area.x, sy + 568.0, area.w, 108.0);
+        let code = RectF::new(area.x, sy + 652.0, area.w, 108.0);
         self.fill_card(rt, br, code, 12.0, c4(RECESSED_BG), c4(GLASS_BORDER));
-        self.draw_text(rt, br, "SpiderRGB.exe --progress 65 --label \"FFmpeg\"\nSpiderRGB.exe --progress-done\nSpiderRGB.exe --preset \"Music Party\"\nSpiderRGB.exe --diag", &self.fonts.mono, RectF::new(code.x + 18.0, code.y + 14.0, code.w - 36.0, code.h - 24.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, "SpiderRGB.exe --progress 65 --label \"FFmpeg\"\nSpiderRGB.exe --progress-done\nSpiderRGB.exe --preset \"Music Party\"\nSpiderRGB.exe --probe", &self.fonts.mono, RectF::new(code.x + 18.0, code.y + 14.0, code.w - 36.0, code.h - 24.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
         self.draw_text(rt, br, "Portable config saves atomically to spiderrgb_state.json beside SpiderRGB.exe after your first change.", &self.fonts.small, RectF::new(area.x + 4.0, code.y + code.h + 12.0, area.w - 8.0, 20.0), c4(TEXT_MUTED), DWRITE_TEXT_ALIGNMENT_LEADING);
 
         let total_h = (code.y + code.h + 44.0 + self.scroll_y) - y0;
@@ -3078,6 +3135,13 @@ impl AppState {
                 self.engine.update_state(|s| s.openrgb_bridge_enabled = !s.openrgb_bridge_enabled);
                 self.engine.scan_hardware();
             }
+            HitId::AutoUpdateToggle => {
+                let next = !self.engine.snapshot_state().auto_update_check;
+                self.engine.update_state(|s| s.auto_update_check = next);
+                if next { self.spawn_update_check(false); }
+            }
+            HitId::CheckUpdateBtn => self.spawn_update_check(false),
+            HitId::ApplyUpdateBtn => self.apply_pending_update(),
             HitId::EnableOpenRgbQuickBtn => {
                 self.engine.update_state(|s| s.openrgb_bridge_enabled = true);
                 self.engine.scan_hardware();
@@ -3270,6 +3334,67 @@ impl AppState {
         self.engine.refresh_frames_now();
         self.update_tray_tooltip();
         self.invalidate();
+    }
+
+    fn spawn_update_check(&self, silent: bool) {
+        if let Ok(mut u) = self.update_state.lock() {
+            if u.checking || u.downloading { return; }
+            u.checking = true;
+            if !silent { u.status = None; }
+        }
+        let state = Arc::clone(&self.update_state);
+        let hwnd_raw = self.hwnd.0 as isize;
+        std::thread::spawn(move || {
+            let res = crate::updater::check_for_update(env!("CARGO_PKG_VERSION"));
+            if let Ok(mut u) = state.lock() {
+                u.checking = false;
+                match res {
+                    Ok(Some(info)) => {
+                        u.status = Some((format!("Update available: v{}", info.version), true));
+                        u.available = Some(info);
+                    }
+                    Ok(None) => {
+                        u.available = None;
+                        if !silent {
+                            u.status = Some((format!("You're up to date (v{}).", env!("CARGO_PKG_VERSION")), true));
+                        }
+                    }
+                    Err(e) => {
+                        if !silent {
+                            u.status = Some((e, false));
+                        }
+                    }
+                }
+            }
+            unsafe {
+                let _ = InvalidateRect(Some(HWND(hwnd_raw as *mut _)), None, false);
+            }
+        });
+    }
+
+    fn apply_pending_update(&mut self) {
+        let info = {
+            let Ok(mut u) = self.update_state.lock() else { return };
+            if u.downloading { return; }
+            let Some(i) = u.available.clone() else { return };
+            u.downloading = true;
+            u.status = Some(("Downloading update…".into(), true));
+            i
+        };
+        let state = Arc::clone(&self.update_state);
+        let hwnd_raw = self.hwnd.0 as isize;
+        match crate::updater::download_and_launch_updater(&info) {
+            Ok(()) => self.exit_cleanly(),
+            Err(e) => {
+                if let Ok(mut u) = state.lock() {
+                    u.downloading = false;
+                    u.status = Some((e, false));
+                }
+                unsafe {
+                    let _ = InvalidateRect(Some(HWND(hwnd_raw as *mut _)), None, false);
+                }
+            }
+        }
     }
 
     fn px_to_dip(&self, px: i32) -> f32 { px as f32 * 96.0 / self.dpi.max(96.0) }

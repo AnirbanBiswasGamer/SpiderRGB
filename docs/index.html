@@ -19,7 +19,8 @@
         <nav class="nav-links">
           <a href="supported.html">Supported Devices</a>
           <a href="request.html">Request Support</a>
-          <a href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases" target="_blank" rel="noopener">
+          <a href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases" target="_blank" rel="noopener" style="display:none"></a>
+          <a href="#downloads">
             Download <span class="nav-tag">Portable</span>
           </a>
         </nav>
@@ -28,7 +29,7 @@
         <a class="icon-link" href="https://github.com/AnirbanBiswasGamer/SpiderRGB" target="_blank" rel="noopener" aria-label="GitHub">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55 0-.27-.01-1.17-.02-2.12-3.2.69-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a10.96 10.96 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.55C20.21 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5z"/></svg>
         </a>
-        <a class="btn btn-primary btn-sm" href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases" target="_blank" rel="noopener">Download EXE</a>
+        <a class="btn btn-primary btn-sm" href="#downloads">Download EXEs</a>
       </div>
     </div>
   </header>
@@ -45,8 +46,8 @@
           Native Rust RGB control for motherboards, coolers, GPUs, mice, and ARGB strips in a single ~1.1 MB executable — with live progress bars, telemetry gauges, and zero background bloat.
         </p>
         <div class="hero-actions">
-          <a class="btn btn-primary" href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases" target="_blank" rel="noopener">Download SpiderRGB →</a>
-          <a class="btn" href="request.html">Check your device</a>
+          <a class="btn btn-primary" href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases/download/v2.0.0/SpiderRGB.exe">↓ Download SpiderRGB.exe</a>
+          <a class="btn" href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases/download/probe-v1.0.0/SpiderRGB-Probe.exe">↓ Download Probe</a>
         </div>
         <p class="hero-note">Windows 10 / 11 (x64) · Portable single-file binary · No kernel drivers bundled</p>
       </div>
@@ -113,6 +114,39 @@
           <span class="win-title">SpiderRGB Studio — Master Mode Zone Editor</span>
         </div>
         <img src="assets/app_preview.png" alt="SpiderRGB Master Mode Zone Editor showing interactive LED strip preview and Progress Bar mode" />
+      </div>
+    </section>
+
+    <section id="downloads" class="container" style="padding: 8px 0 64px;">
+      <div class="eyebrow">Downloads</div>
+      <h2 style="font-size:clamp(1.7rem, 3vw, 2.2rem); letter-spacing:-0.03em; margin-bottom:20px;">Choose your portable binary</h2>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:16px;">
+        <article class="card" style="display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+            <h3>SpiderRGB Studio</h3>
+            <span class="pill pill-green">v2.0.0 • ~1.0 MB</span>
+          </div>
+          <p style="color:var(--sub); font-size:0.9rem;">
+            Full RGB controller with Profiles, zero-scroll Master Mode Zone Editor, live progress bar light strips, music sync, telemetry gauges, automatic updates, and optional OpenRGB bridge.
+          </p>
+          <div style="margin-top:auto; display:flex; gap:10px; flex-wrap:wrap; padding-top:6px;">
+            <a class="btn btn-primary btn-sm" href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases/download/v2.0.0/SpiderRGB.exe">↓ Download SpiderRGB.exe</a>
+            <a class="btn btn-sm" href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases/tag/v2.0.0" target="_blank" rel="noopener">Release notes</a>
+          </div>
+        </article>
+        <article class="card" style="display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+            <h3>SpiderRGB Probe</h3>
+            <span class="pill pill-blue">probe-v1.0.0 • ~406 KB</span>
+          </div>
+          <p style="color:var(--sub); font-size:0.9rem;">
+            Tiny passive hardware scanner for requesting new device support. Zero lighting writes, no drivers installed — generates a sanitized <code>spiderrgb_probe.json</code> in 2 seconds.
+          </p>
+          <div style="margin-top:auto; display:flex; gap:10px; flex-wrap:wrap; padding-top:6px;">
+            <a class="btn btn-primary btn-sm" href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases/download/probe-v1.0.0/SpiderRGB-Probe.exe">↓ Download SpiderRGB-Probe.exe</a>
+            <a class="btn btn-sm" href="request.html#tutorial">How to probe</a>
+          </div>
+        </article>
       </div>
     </section>
 

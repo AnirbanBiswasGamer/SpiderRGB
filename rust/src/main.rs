@@ -11,6 +11,7 @@ mod progress;
 mod system_monitor;
 mod tray_pipe;
 mod ui;
+mod updater;
 mod util;
 mod win32_hid;
 

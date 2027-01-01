@@ -96,8 +96,6 @@ const QUICK_SWATCHES: [RgbColor; 8] = [
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Page {
     Devices,
-    Themes,
-    Automation,
     Settings,
     Diagnostics,
 }
@@ -194,6 +192,9 @@ enum HitId {
     ProgressZoneCombo,
     MirrorZoneCombo,
     BottomUpCheck,
+    ZoneProgPrimaryCheck,
+    ZoneProgMirrorCheck,
+    ZoneAlertCheck,
     TestDownloadBtn,
     TestCopyBtn,
     TestRenderBtn,
@@ -1051,11 +1052,7 @@ impl AppState {
         unsafe { rt.BeginDraw(); }
         self.draw_atmospheric_bg(&rt, w, h);
 
-        let is_welcome = self.page == Page::Devices
-            && !self.editing_zone
-            && (!st.has_configured_controllers || zones.is_empty());
-
-        // Minimalist slim top bar (no heavy sidebar!)
+        // Minimalist slim top bar (no heavy sidebar or center tabs!)
         self.fill_rr(&rt, &br, RectF::new(0.0, 0.0, w, TOPBAR_H), 0.0, rgba(7, 9, 13, 0.68));
         unsafe {
             br.SetColor(&rgba(255, 255, 255, 0.065));
@@ -1069,38 +1066,6 @@ impl AppState {
         }
         self.draw_text(&rt, &br, "SpiderRGB", &self.fonts.brand, RectF::new(56.0, 10.0, 108.0, 32.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
         self.hit_boxes.push(HitBox { rect: brand_r, id: HitId::Nav(Page::Devices) });
-
-        // Center inline pill tabs (hidden on the pure empty welcome screen)
-        if !is_welcome {
-            let tabs: &[(Page, &str, f32)] = &[
-                (Page::Devices, "Devices", 92.0),
-                (Page::Themes, "Themes", 90.0),
-                (Page::Automation, "Automation", if prog.is_active && st.auto_case_progress_overlay && st.progress_zone_id.is_some() { 134.0 } else { 112.0 }),
-            ];
-            let total_w: f32 = tabs.iter().map(|t| t.2).sum::<f32>() + (tabs.len() - 1) as f32 * 4.0;
-            let mut tx = (w - total_w) * 0.5;
-            self.fill_card(&rt, &br, RectF::new(tx - 4.0, 9.0, total_w + 8.0, 34.0), 17.0, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.08));
-            for &(pg, lbl, tw) in tabs {
-                let tr = RectF::new(tx, 12.0, tw, 28.0);
-                let active = self.page == pg;
-                let hov = self.hover_id == Some(HitId::Nav(pg));
-                if active {
-                    self.fill_card(&rt, &br, tr, 14.0, rgba(56, 139, 253, 0.22), rgba(96, 165, 250, 0.42));
-                } else if hov {
-                    self.fill_rr(&rt, &br, tr, 14.0, rgba(255, 255, 255, 0.07));
-                }
-                let lfg = if active { c4(TEXT_PRIMARY) } else { rgba(206, 216, 232, 0.86) };
-                if pg == Page::Automation && prog.is_active && st.auto_case_progress_overlay && st.progress_zone_id.is_some() {
-                    self.draw_text(&rt, &br, &format!("{lbl} {:.0}%", prog.percent), if active { &self.fonts.small_semi } else { &self.fonts.small }, tr, lfg, DWRITE_TEXT_ALIGNMENT_CENTER);
-                } else if pg == Page::Devices && uncfg.len() > 0 {
-                    self.draw_text(&rt, &br, &format!("{lbl} ({})", uncfg.len()), if active { &self.fonts.small_semi } else { &self.fonts.small }, tr, lfg, DWRITE_TEXT_ALIGNMENT_CENTER);
-                } else {
-                    self.draw_text(&rt, &br, lbl, if active { &self.fonts.small_semi } else { &self.fonts.small }, tr, lfg, DWRITE_TEXT_ALIGNMENT_CENTER);
-                }
-                self.hit_boxes.push(HitBox { rect: tr, id: HitId::Nav(pg) });
-                tx += tw + 4.0;
-            }
-        }
 
         // Top-right Settings button + subtle Diagnostics button (always reachable)
         let diag_r = RectF::new(w - 284.0, 11.0, 34.0, 30.0);
@@ -1162,13 +1127,11 @@ impl AppState {
         match self.page {
             Page::Devices => {
                 if self.editing_zone && self.selected_zone.is_some() {
-                    self.render_zone_editor(&rt, &br, area, &st, &zones, &frames);
+                    self.render_zone_editor(&rt, &br, area, &st, &zones, &frames, &prog, &tel);
                 } else {
                     self.render_devices_page(&rt, &br, area, &st, &ctrls, &zones, uncfg.len(), &frames);
                 }
             }
-            Page::Themes => self.render_themes_page(&rt, &br, area, &st),
-            Page::Automation => self.render_automation_page(&rt, &br, area, &st, &zones, &prog, &tel),
             Page::Settings => self.render_settings_page(&rt, &br, area, &st),
             Page::Diagnostics => self.render_diagnostics_page(&rt, &br, area, &ctrls, &zones),
         }
@@ -1243,6 +1206,21 @@ impl AppState {
         let mut cy = y0 - self.scroll_y;
         self.draw_setting_row_card(rt, br, RectF::new(area.x, cy, area.w, 60.0), RgbColor::new(46, 140, 247), IconGlyph::Power, "Master lighting", "Turn all configured RGB lighting on or off.", st.lighting_enabled, HitId::LightingMasterToggle);
         cy += 72.0;
+
+        // Slim global theme & all-devices effect bar
+        let bar = RectF::new(area.x, cy, area.w, 52.0);
+        self.fill_card(rt, br, bar, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+        let sel_p = self.selected_preset.clone();
+        let pcol = self.engine.preset_preview_color(&sel_p);
+        let pcombo = RectF::new(bar.x + 14.0, bar.y + 9.0, 236.0, 34.0);
+        self.draw_combo(rt, br, pcombo, &format!("     {sel_p}"), HitId::PresetCombo);
+        self.fill_card(rt, br, RectF::new(pcombo.x + 10.0, pcombo.y + 10.0, 14.0, 14.0), 4.0, rgb(pcol), rgba(255, 255, 255, 0.35));
+        self.draw_glass_button(rt, br, RectF::new(pcombo.x + pcombo.w + 8.0, bar.y + 9.0, 96.0, 34.0), "Apply theme", 1, HitId::LoadPresetBtn);
+
+        let ecombo = RectF::new(bar.x + bar.w - 344.0, bar.y + 9.0, 218.0, 34.0);
+        self.draw_combo(rt, br, ecombo, self.global_effect.label(), HitId::GlobalEffectCombo);
+        self.draw_glass_button(rt, br, RectF::new(ecombo.x + ecombo.w + 8.0, bar.y + 9.0, 104.0, 34.0), "Apply to all", 0, HitId::ApplyGlobalEffectBtn);
+        cy += 64.0;
 
         if let Some(err_ctrl) = ctrls.iter().find(|c| c.last_error.is_some()) {
             let er = RectF::new(area.x, cy, area.w, 50.0);
@@ -1439,19 +1417,21 @@ impl AppState {
         st: &StateFileModel,
         zones: &[ZoneInfo],
         frames: &HashMap<String, Vec<RgbColor>>,
+        prog: &crate::progress::ProgressSnapshot,
+        tel: &crate::system_monitor::SystemTelemetrySnapshot,
     ) {
         let Some(sel_id) = self.selected_zone.clone() else { return };
         let Some(z) = zones.iter().find(|x| x.id == sel_id) else { return };
         let cfg = st.components.get(&sel_id).cloned().unwrap_or_default();
 
-        // Back link + Title + Power/Setup/Copy actions
+        // Fixed Back + Title header
         let back = RectF::new(area.x, area.y, 130.0, 24.0);
         let bhov = self.hover_id == Some(HitId::BackToDevices);
         self.draw_text(rt, br, "‹  Back to devices", &self.fonts.body_semi, back, if bhov { c4(TEXT_PRIMARY) } else { c4(TEXT_SUB) }, DWRITE_TEXT_ALIGNMENT_LEADING);
         self.hit_boxes.push(HitBox { rect: back, id: HitId::BackToDevices });
 
-        self.draw_text(rt, br, &z.name, &self.fonts.h1, RectF::new(area.x, area.y + 26.0, area.w - 280.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, &z.subtitle, &self.fonts.body, RectF::new(area.x, area.y + 62.0, area.w - 280.0, 20.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, &z.name, &self.fonts.h1, RectF::new(area.x, area.y + 26.0, area.w - 450.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, &z.subtitle, &self.fonts.body, RectF::new(area.x, area.y + 62.0, area.w - 450.0, 20.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
 
         if z.is_passive_header {
             self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 436.0, area.y + 34.0, 108.0, 32.0), "Setup header", 0, HitId::SetupSelectedZoneBtn);
@@ -1463,8 +1443,13 @@ impl AppState {
         self.draw_toggle(rt, br, area.x + area.w - 140.0, area.y + 39.0, cfg.mode != EffectType::Off, HitId::ZonePowerToggle);
         self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 86.0, area.y + 34.0, 86.0, 32.0), "Copy all", 1, HitId::CopyToAllBtn);
 
+        let y0 = area.y + 92.0;
+        let clip_r = RectF::new(area.x - 4.0, y0 - 2.0, area.w + 8.0, area.y + area.h - y0 + 16.0);
+        unsafe { rt.PushAxisAlignedClip(&clip_r.r(), windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); }
+        let sy = y0 - self.scroll_y;
+
         // Large Interactive LED Visualizer Card (click/drag to paint!)
-        let vis = RectF::new(area.x, area.y + 98.0, area.w, 168.0);
+        let vis = RectF::new(area.x, sy, area.w, 152.0);
         self.fill_card(rt, br, vis, 12.0, c4(RECESSED_BG), c4(GLASS_BORDER));
         let leds = frames.get(&z.id).map(Vec::as_slice).unwrap_or(&[]);
         let body = RectF::new(vis.x + 28.0, vis.y + 22.0, vis.w - 56.0, vis.h - 44.0);
@@ -1541,6 +1526,63 @@ impl AppState {
         self.draw_slider(rt, br, RectF::new(right.x + 18.0, right.y + 114.0, right.w - 36.0, 24.0), cfg.speed, 1, 100, SliderKind::Speed);
 
         self.draw_checkbox(rt, br, right.x + 18.0, right.y + 162.0, right.w - 36.0, "Reverse effect direction", cfg.reverse, HitId::ReverseCheck);
+
+        // Per-device Automation row (Progress bar + Telemetry & alerts right inside this device!)
+        let ay = cy0 + 260.0;
+        let is_prog_pri = st.auto_case_progress_overlay && st.progress_zone_id.as_deref() == Some(sel_id.as_str());
+        let is_prog_mir = st.mirror_progress_to_cooler_ring && st.progress_mirror_zone_id.as_deref() == Some(sel_id.as_str());
+        let pcard = RectF::new(area.x, ay, cw, 162.0);
+        self.fill_card(rt, br, pcard, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+        self.draw_icon_badge(rt, br, pcard.x + 18.0, pcard.y + 14.0, 32.0, RgbColor::new(56, 189, 248), IconGlyph::Progress);
+        self.draw_text(rt, br, "Progress bar (this device)", &self.fonts.card_title, RectF::new(pcard.x + 60.0, pcard.y + 13.0, pcard.w - 80.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, "Steam downloads, file copies, renders & CLI --progress.", &self.fonts.small, RectF::new(pcard.x + 60.0, pcard.y + 32.0, pcard.w - 80.0, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        let hbw = (pcard.w - 48.0) * 0.5;
+        self.draw_checkbox(rt, br, pcard.x + 18.0, pcard.y + 62.0, hbw, "Primary progress bar", is_prog_pri, HitId::ZoneProgPrimaryCheck);
+        self.draw_checkbox(rt, br, pcard.x + 28.0 + hbw, pcard.y + 62.0, hbw, "Mirror progress bar", is_prog_mir, HitId::ZoneProgMirrorCheck);
+        self.draw_checkbox(rt, br, pcard.x + 18.0, pcard.y + 90.0, pcard.w - 110.0, "Fill from bottom to top", st.progress_bottom_to_top, HitId::BottomUpCheck);
+        if prog.source_app == "Preview Demo" || prog.source_app == "CLI / Script" {
+            self.draw_glass_button(rt, br, RectF::new(pcard.x + pcard.w - 86.0, pcard.y + 88.0, 68.0, 24.0), "Stop", 2, HitId::StopTestBtn);
+        }
+        let tbw = (pcard.w - 52.0) / 3.0;
+        self.draw_glass_button(rt, br, RectF::new(pcard.x + 18.0, pcard.y + 120.0, tbw, 30.0), "Download", 1, HitId::TestDownloadBtn);
+        self.draw_glass_button(rt, br, RectF::new(pcard.x + 26.0 + tbw, pcard.y + 120.0, tbw, 30.0), "File copy", 0, HitId::TestCopyBtn);
+        self.draw_glass_button(rt, br, RectF::new(pcard.x + 34.0 + tbw * 2.0, pcard.y + 120.0, tbw, 30.0), "Render", 0, HitId::TestRenderBtn);
+
+        let is_tel_zone = st.telemetry_enabled && st.telemetry_zone_id.as_deref() == Some(sel_id.as_str());
+        let is_alert_zone = st.gpu_thermal_alert_on_ring && st.thermal_alert_zone_id.as_deref() == Some(sel_id.as_str());
+        let tcard = RectF::new(area.x + cw + gap, ay, cw, 162.0);
+        self.fill_card(rt, br, tcard, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+        let t_sub = if !st.telemetry_enabled {
+            "Telemetry paused (0% sensor overhead).".into()
+        } else if tel.has_gpu {
+            format!("Live: GPU {}°C ({}%)  •  CPU {}%", tel.gpu_temp_c, tel.gpu_load_pct, tel.cpu_load_pct)
+        } else {
+            format!("Live: GPU N/A  •  CPU {}%", tel.cpu_load_pct)
+        };
+        self.draw_icon_badge(rt, br, tcard.x + 18.0, tcard.y + 14.0, 32.0, RgbColor::new(245, 166, 35), IconGlyph::Gauge);
+        self.draw_text(rt, br, "Telemetry & alerts (this device)", &self.fonts.card_title, RectF::new(tcard.x + 60.0, tcard.y + 13.0, tcard.w - 80.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, &t_sub, &self.fonts.small, RectF::new(tcard.x + 60.0, tcard.y + 32.0, tcard.w - 80.0, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, "Idle gauge metric (on this device)", &self.fonts.small_semi, RectF::new(tcard.x + 18.0, tcard.y + 58.0, tcard.w - 36.0, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        let metric_lbl = if is_tel_zone { st.idle_telemetry_mode.label() } else { "Off (Not assigned)" };
+        self.draw_combo(rt, br, RectF::new(tcard.x + 18.0, tcard.y + 78.0, tcard.w - 36.0, 34.0), metric_lbl, HitId::IdleTelemetryCombo);
+        self.draw_checkbox(rt, br, tcard.x + 18.0, tcard.y + 124.0, tcard.w - 36.0, "Flash bright red when GPU ≥ 80°C", is_alert_zone, HitId::ZoneAlertCheck);
+
+        // Boot hardware flash save (this device)
+        let fh = if self.flash_status.is_some() { 86.0 } else { 64.0 };
+        let fl = RectF::new(area.x, ay + 178.0, area.w, fh);
+        self.fill_card(rt, br, fl, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+        self.draw_icon_badge(rt, br, fl.x + 18.0, fl.y + 15.0, 32.0, RgbColor::new(69, 191, 200), IconGlyph::Board);
+        self.draw_text(rt, br, "Boot hardware flash", &self.fonts.card_title, RectF::new(fl.x + 60.0, fl.y + 12.0, fl.w - 280.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, "Save this zone's primary color to controller flash memory (when supported).", &self.fonts.small, RectF::new(fl.x + 60.0, fl.y + 32.0, fl.w - 280.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_glass_button(rt, br, RectF::new(fl.x + fl.w - 196.0, fl.y + 15.0, 178.0, 34.0), "Save to flash memory", 0, HitId::SaveFlashBtn);
+        if let Some((msg, ok)) = &self.flash_status {
+            self.draw_text(rt, br, msg, &self.fonts.small, RectF::new(fl.x + 60.0, fl.y + 56.0, fl.w - 80.0, 18.0), if *ok { rgba(110, 231, 183, 1.0) } else { rgba(253, 164, 175, 1.0) }, DWRITE_TEXT_ALIGNMENT_LEADING);
+        }
+
+        let total_h = (fl.y + fl.h + 24.0 + self.scroll_y) - y0;
+        let max_scroll = (total_h - (area.y + area.h - y0)).max(0.0);
+        if self.scroll_y > max_scroll { self.scroll_y = max_scroll; }
+        unsafe { rt.PopAxisAlignedClip(); }
     }
 
     fn draw_paint_circle(&mut self, rt: &ID2D1RenderTarget, br: &ID2D1SolidColorBrush, cx: f32, cy: f32, r: f32, col: RgbColor, zone_id: &str, idx: usize, zname: &str) {
@@ -1572,194 +1614,6 @@ impl AppState {
         self.hit_boxes.push(HitBox { rect: RectF::new(rect.x - 2.0, rect.y - 2.0, rect.w + 4.0, rect.h + 4.0), id: HitId::LedDot(ni) });
     }
 
-    // --- Page: Themes & Music (clipped scroll + profile lifecycle + color preview swatch) ---
-    fn render_themes_page(&mut self, rt: &ID2D1RenderTarget, br: &ID2D1SolidColorBrush, area: RectF, st: &StateFileModel) {
-        let y0 = self.draw_page_header(rt, br, area, "Themes & music", "Pick an active theme or custom profile, sync to desktop audio, or save to flash.", true);
-        let clip_r = RectF::new(area.x - 4.0, y0 - 2.0, area.w + 8.0, area.y + area.h - y0 + 16.0);
-        unsafe { rt.PushAxisAlignedClip(&clip_r.r(), windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); }
-        let sy = y0 - self.scroll_y;
-
-        let tc = RectF::new(area.x, sy, area.w, 198.0);
-        self.fill_card(rt, br, tc, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
-        self.draw_icon_badge(rt, br, tc.x + 18.0, tc.y + 12.0, 34.0, RgbColor::new(168, 85, 247), IconGlyph::Palette);
-        self.draw_text(rt, br, "Active theme & profile", &self.fonts.card_title, RectF::new(tc.x + 64.0, tc.y + 10.0, tc.w - 84.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, "Choose a built-in effect or saved profile to apply across all enabled zones.", &self.fonts.small, RectF::new(tc.x + 64.0, tc.y + 29.0, tc.w - 84.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        unsafe {
-            br.SetColor(&rgba(255, 255, 255, 0.065));
-            rt.DrawLine(D2D_POINT_2F { X: tc.x + 18.0, Y: tc.y + 58.0 }, D2D_POINT_2F { X: tc.x + tc.w - 18.0, Y: tc.y + 58.0 }, br, 1.0, None);
-        }
-
-        let hw = (tc.w - 56.0) * 0.5;
-        self.draw_text(rt, br, "Select theme / profile", &self.fonts.small_semi, RectF::new(tc.x + 18.0, tc.y + 72.0, hw, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        let sel_p = self.selected_preset.clone();
-        let preview_col = self.engine.preset_preview_color(&sel_p);
-        let combo_r = RectF::new(tc.x + 18.0, tc.y + 94.0, hw - 94.0, 36.0);
-        self.draw_combo(rt, br, combo_r, &format!("     {sel_p}"), HitId::PresetCombo);
-        self.fill_card(rt, br, RectF::new(combo_r.x + 10.0, combo_r.y + 11.0, 14.0, 14.0), 4.0, rgb(preview_col), rgba(255, 255, 255, 0.35));
-        self.draw_glass_button(rt, br, RectF::new(tc.x + 18.0 + hw - 86.0, tc.y + 94.0, 86.0, 36.0), "Apply", 1, HitId::LoadPresetBtn);
-
-        let rx = tc.x + 38.0 + hw;
-        self.draw_text(rt, br, "Profile name (save / rename / duplicate)", &self.fonts.small_semi, RectF::new(rx, tc.y + 72.0, hw, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        let tb = RectF::new(rx, tc.y + 94.0, hw - 94.0, 36.0);
-        let tf = self.focused_field == Some(TextFieldKind::PresetName);
-        self.fill_card(rt, br, tb, 8.0, c4(RECESSED_BG), if tf { rgba(96, 165, 250, 0.65) } else { rgba(255, 255, 255, 0.11) });
-        let (dt, fg) = if self.preset_name_input.is_empty() && !tf { ("Profile name...".into(), c4(TEXT_MUTED)) } else { (format!("{}{}", self.preset_name_input, if tf { "|" } else { "" }), c4(TEXT_PRIMARY)) };
-        self.draw_text(rt, br, &dt, &self.fonts.body, RectF::new(tb.x + 12.0, tb.y, tb.w - 20.0, tb.h), fg, DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.hit_boxes.push(HitBox { rect: tb, id: HitId::PresetNameBox });
-        self.draw_glass_button(rt, br, RectF::new(rx + hw - 86.0, tc.y + 94.0, 86.0, 36.0), "Save as", 0, HitId::SavePresetBtn);
-
-        let is_builtin = crate::engine::BUILT_IN_PRESET_NAMES.contains(&sel_p.as_str());
-        self.draw_glass_button(rt, br, RectF::new(tc.x + 18.0, tc.y + 144.0, 108.0, 30.0), "Duplicate", 0, HitId::DupPresetBtn);
-        if !is_builtin {
-            self.draw_glass_button(rt, br, RectF::new(tc.x + 136.0, tc.y + 144.0, 96.0, 30.0), "Rename", 0, HitId::RenamePresetBtn);
-            self.draw_glass_button(rt, br, RectF::new(tc.x + 242.0, tc.y + 144.0, 96.0, 30.0), "Delete", 2, HitId::DeletePresetBtn);
-        }
-        if let Some((msg, ok)) = &self.profile_status {
-            let sx = if is_builtin { tc.x + 138.0 } else { tc.x + 352.0 };
-            self.draw_text(rt, br, msg, &self.fonts.small, RectF::new(sx, tc.y + 144.0, (tc.x + tc.w - 18.0 - sx).max(80.0), 30.0), if *ok { rgba(110, 231, 183, 1.0) } else { rgba(254, 243, 199, 1.0) }, DWRITE_TEXT_ALIGNMENT_LEADING);
-        }
-
-        let ec = RectF::new(area.x, tc.y + tc.h + 16.0, area.w, 80.0);
-        self.fill_card(rt, br, ec, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
-        self.draw_icon_badge(rt, br, ec.x + 18.0, ec.y + 23.0, 34.0, RgbColor::new(56, 189, 248), IconGlyph::Spark);
-        self.draw_text(rt, br, "Apply effect to all devices", &self.fonts.card_title, RectF::new(ec.x + 64.0, ec.y + 20.0, 260.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, "Every zone supports all 12 effects (strips, rings, fans, GPUs, mice & bridged).", &self.fonts.small, RectF::new(ec.x + 64.0, ec.y + 41.0, ec.w - 436.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_combo(rt, br, RectF::new(ec.x + ec.w - 356.0, ec.y + 22.0, 224.0, 36.0), self.global_effect.label(), HitId::GlobalEffectCombo);
-        self.draw_glass_button(rt, br, RectF::new(ec.x + ec.w - 124.0, ec.y + 22.0, 106.0, 36.0), "Apply to all", 1, HitId::ApplyGlobalEffectBtn);
-
-        let mc = RectF::new(area.x, ec.y + ec.h + 16.0, area.w, 120.0);
-        self.fill_card(rt, br, mc, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
-        self.draw_icon_badge(rt, br, mc.x + 18.0, mc.y + 13.0, 34.0, RgbColor::new(232, 76, 110), IconGlyph::Music);
-        self.draw_text(rt, br, "Music reactive", &self.fonts.card_title, RectF::new(mc.x + 64.0, mc.y + 11.0, mc.w - 150.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, "Real-time WASAPI loopback audio spectrum and beat sync.", &self.fonts.small, RectF::new(mc.x + 64.0, mc.y + 30.0, mc.w - 150.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_toggle(rt, br, mc.x + mc.w - 60.0, mc.y + 19.0, st.music_reactive_enabled, HitId::MusicToggle);
-        unsafe {
-            br.SetColor(&rgba(255, 255, 255, 0.065));
-            rt.DrawLine(D2D_POINT_2F { X: mc.x + 18.0, Y: mc.y + 60.0 }, D2D_POINT_2F { X: mc.x + mc.w - 18.0, Y: mc.y + 60.0 }, br, 1.0, None);
-        }
-        let bw = (mc.w - 60.0) / 3.0;
-        for (i, label) in ["15-Band spectrum", "Bass beat pulse", "Volume VU meter"].iter().enumerate() {
-            self.draw_glass_button(rt, br, RectF::new(mc.x + 18.0 + i as f32 * (bw + 12.0), mc.y + 73.0, bw, 34.0), label, 0, HitId::QuickMusic(i));
-        }
-
-        let fh = if self.flash_status.is_some() { 94.0 } else { 72.0 };
-        let fl = RectF::new(area.x, mc.y + mc.h + 16.0, area.w, fh);
-        self.fill_card(rt, br, fl, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
-        self.draw_icon_badge(rt, br, fl.x + 18.0, fl.y + 19.0, 34.0, RgbColor::new(69, 191, 200), IconGlyph::Board);
-        self.draw_text(rt, br, "Boot hardware flash", &self.fonts.card_title, RectF::new(fl.x + 64.0, fl.y + 16.0, fl.w - 280.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, "Save selected zone color to onboard controller flash when supported.", &self.fonts.small, RectF::new(fl.x + 64.0, fl.y + 36.0, fl.w - 280.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_glass_button(rt, br, RectF::new(fl.x + fl.w - 196.0, fl.y + 19.0, 178.0, 34.0), "Save to flash memory", 0, HitId::SaveFlashBtn);
-        if let Some((msg, ok)) = &self.flash_status {
-            self.draw_text(rt, br, msg, &self.fonts.small, RectF::new(fl.x + 64.0, fl.y + 62.0, fl.w - 84.0, 18.0), if *ok { rgba(110, 231, 183, 1.0) } else { rgba(253, 164, 175, 1.0) }, DWRITE_TEXT_ALIGNMENT_LEADING);
-        }
-
-        let total_h = (fl.y + fl.h + 16.0 + self.scroll_y) - y0;
-        let max_scroll = (total_h - (area.y + area.h - y0)).max(0.0);
-        if self.scroll_y > max_scroll { self.scroll_y = max_scroll; }
-        unsafe { rt.PopAxisAlignedClip(); }
-    }
-
-    // --- Page: Automation (clipped scroll + CLI override badge + N/A GPU + Stop test) ---
-    fn render_automation_page(
-        &mut self,
-        rt: &ID2D1RenderTarget,
-        br: &ID2D1SolidColorBrush,
-        area: RectF,
-        st: &StateFileModel,
-        zones: &[ZoneInfo],
-        prog: &crate::progress::ProgressSnapshot,
-        tel: &crate::system_monitor::SystemTelemetrySnapshot,
-    ) {
-        let y0 = self.draw_page_header(rt, br, area, "Automation", "Task progress bar, live telemetry gauge and foreground app auto-switching.", false);
-        let clip_r = RectF::new(area.x - 4.0, y0 - 2.0, area.w + 8.0, area.y + area.h - y0 + 16.0);
-        unsafe { rt.PushAxisAlignedClip(&clip_r.r(), windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); }
-        let sy = y0 - self.scroll_y;
-        let zlbl = |id: Option<&str>| id.and_then(|k| zones.iter().find(|z| z.id == k)).map(|z| z.name.clone()).unwrap_or_else(|| "None (Disabled)".into());
-
-        let c1 = RectF::new(area.x, sy, area.w, 200.0);
-        self.fill_card(rt, br, c1, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
-        let p_desc = if prog.is_active && prog.source_app == "CLI / Script" {
-            format!("External CLI override • {}", prog.description)
-        } else if prog.is_active {
-            prog.description.clone()
-        } else {
-            "Show live Steam downloads, file copies, renders or CLI progress on any zone.".into()
-        };
-        self.draw_icon_badge(rt, br, c1.x + 18.0, c1.y + 12.0, 34.0, RgbColor::new(56, 189, 248), IconGlyph::Progress);
-        self.draw_text(rt, br, "Progress bar", &self.fonts.card_title, RectF::new(c1.x + 64.0, c1.y + 10.0, c1.w - 140.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, &p_desc, &self.fonts.small, RectF::new(c1.x + 64.0, c1.y + 29.0, c1.w - 140.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_toggle(rt, br, c1.x + c1.w - 60.0, c1.y + 18.0, st.auto_case_progress_overlay, HitId::ProgToggle);
-        unsafe {
-            br.SetColor(&rgba(255, 255, 255, 0.065));
-            rt.DrawLine(D2D_POINT_2F { X: c1.x + 18.0, Y: c1.y + 58.0 }, D2D_POINT_2F { X: c1.x + c1.w - 18.0, Y: c1.y + 58.0 }, br, 1.0, None);
-        }
-
-        let hw = (c1.w - 54.0) * 0.5;
-        self.draw_text(rt, br, "Primary target zone", &self.fonts.small_semi, RectF::new(c1.x + 18.0, c1.y + 68.0, hw, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_combo(rt, br, RectF::new(c1.x + 18.0, c1.y + 88.0, hw, 34.0), &zlbl(st.progress_zone_id.as_deref()), HitId::ProgressZoneCombo);
-        self.draw_text(rt, br, "Secondary mirror zone", &self.fonts.small_semi, RectF::new(c1.x + 18.0, c1.y + 130.0, hw, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_combo(rt, br, RectF::new(c1.x + 18.0, c1.y + 150.0, hw, 34.0), &zlbl(st.progress_mirror_zone_id.as_deref()), HitId::MirrorZoneCombo);
-
-        let rx = c1.x + 36.0 + hw;
-        self.draw_checkbox(rt, br, rx, c1.y + 92.0, hw, "Fill from bottom to top", st.progress_bottom_to_top, HitId::BottomUpCheck);
-        let test_lbl = if st.progress_zone_id.is_none() { "Test animation (pick target zone first)" } else { "Test animation" };
-        self.draw_text(rt, br, test_lbl, &self.fonts.small_semi, RectF::new(rx, c1.y + 130.0, hw - 76.0, 16.0), if st.progress_zone_id.is_none() { rgba(254, 243, 199, 0.92) } else { c4(TEXT_SUB) }, DWRITE_TEXT_ALIGNMENT_LEADING);
-        if prog.source_app == "Preview Demo" || prog.source_app == "CLI / Script" {
-            self.draw_glass_button(rt, br, RectF::new(rx + hw - 70.0, c1.y + 124.0, 70.0, 22.0), "Stop", 2, HitId::StopTestBtn);
-        }
-        let tbw = (hw - 16.0) / 3.0;
-        self.draw_glass_button(rt, br, RectF::new(rx, c1.y + 150.0, tbw, 34.0), "Download", 1, HitId::TestDownloadBtn);
-        self.draw_glass_button(rt, br, RectF::new(rx + tbw + 8.0, c1.y + 150.0, tbw, 34.0), "File copy", 0, HitId::TestCopyBtn);
-        self.draw_glass_button(rt, br, RectF::new(rx + (tbw + 8.0) * 2.0, c1.y + 150.0, tbw, 34.0), "Render", 0, HitId::TestRenderBtn);
-
-        let c2 = RectF::new(area.x, c1.y + c1.h + 16.0, area.w, 152.0);
-        self.fill_card(rt, br, c2, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
-        let t_desc = if !st.telemetry_enabled {
-            "Telemetry polling paused (0% sensor overhead).".into()
-        } else if tel.has_gpu {
-            format!("Live: GPU {}°C ({}%)  •  CPU {}%", tel.gpu_temp_c, tel.gpu_load_pct, tel.cpu_load_pct)
-        } else {
-            format!("Live: GPU N/A  •  CPU {}%", tel.cpu_load_pct)
-        };
-        self.draw_icon_badge(rt, br, c2.x + 18.0, c2.y + 12.0, 34.0, RgbColor::new(245, 166, 35), IconGlyph::Gauge);
-        self.draw_text(rt, br, "Telemetry & alerts", &self.fonts.card_title, RectF::new(c2.x + 64.0, c2.y + 10.0, c2.w - 140.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, &t_desc, &self.fonts.small, RectF::new(c2.x + 64.0, c2.y + 29.0, c2.w - 140.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_toggle(rt, br, c2.x + c2.w - 60.0, c2.y + 18.0, st.telemetry_enabled, HitId::TelemetryToggle);
-        unsafe {
-            br.SetColor(&rgba(255, 255, 255, 0.065));
-            rt.DrawLine(D2D_POINT_2F { X: c2.x + 18.0, Y: c2.y + 58.0 }, D2D_POINT_2F { X: c2.x + c2.w - 18.0, Y: c2.y + 58.0 }, br, 1.0, None);
-        }
-        let tw = (c2.w - 64.0) / 3.0;
-        self.draw_text(rt, br, "Idle gauge metric", &self.fonts.small_semi, RectF::new(c2.x + 18.0, c2.y + 72.0, tw, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_combo(rt, br, RectF::new(c2.x + 18.0, c2.y + 94.0, tw, 36.0), st.idle_telemetry_mode.label(), HitId::IdleTelemetryCombo);
-        self.draw_text(rt, br, "Gauge target zone", &self.fonts.small_semi, RectF::new(c2.x + 32.0 + tw, c2.y + 72.0, tw, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_combo(rt, br, RectF::new(c2.x + 32.0 + tw, c2.y + 94.0, tw, 36.0), &zlbl(st.telemetry_zone_id.as_deref()), HitId::TelemetryZoneCombo);
-        self.draw_text(rt, br, "GPU ≥ 80°C alert flash zone", &self.fonts.small_semi, RectF::new(c2.x + 46.0 + tw * 2.0, c2.y + 72.0, tw, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_combo(rt, br, RectF::new(c2.x + 46.0 + tw * 2.0, c2.y + 94.0, tw, 36.0), &zlbl(st.thermal_alert_zone_id.as_deref()), HitId::AlertZoneCombo);
-
-        let c3 = RectF::new(area.x, c2.y + c2.h + 16.0, area.w, 152.0);
-        self.fill_card(rt, br, c3, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
-        let cur = self.engine.active_focus_label();
-        let f_desc = if cur.is_empty() { "Current scene: Normal desktop".into() } else { format!("Active: {cur}") };
-        self.draw_icon_badge(rt, br, c3.x + 18.0, c3.y + 12.0, 34.0, RgbColor::new(124, 106, 246), IconGlyph::Focus);
-        self.draw_text(rt, br, "App-focus profiles", &self.fonts.card_title, RectF::new(c3.x + 64.0, c3.y + 10.0, c3.w - 140.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, &f_desc, &self.fonts.small, RectF::new(c3.x + 64.0, c3.y + 29.0, c3.w - 140.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_toggle(rt, br, c3.x + c3.w - 60.0, c3.y + 18.0, st.auto_focus_profiles, HitId::AutoFocusToggle);
-        unsafe {
-            br.SetColor(&rgba(255, 255, 255, 0.065));
-            rt.DrawLine(D2D_POINT_2F { X: c3.x + 18.0, Y: c3.y + 58.0 }, D2D_POINT_2F { X: c3.x + c3.w - 18.0, Y: c3.y + 58.0 }, br, 1.0, None);
-        }
-        self.draw_text(rt, br, "Fullscreen video / media", &self.fonts.small_semi, RectF::new(c3.x + 18.0, c3.y + 72.0, hw, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_combo(rt, br, RectF::new(c3.x + 18.0, c3.y + 94.0, hw, 36.0), &st.media_fullscreen_preset, HitId::MediaFocusCombo);
-        self.draw_text(rt, br, "Games & creative apps", &self.fonts.small_semi, RectF::new(c3.x + 36.0 + hw, c3.y + 72.0, hw, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_combo(rt, br, RectF::new(c3.x + 36.0 + hw, c3.y + 94.0, hw, 36.0), &st.gaming_preset, HitId::GameFocusCombo);
-
-        let total_h = (c3.y + c3.h + 16.0 + self.scroll_y) - y0;
-        let max_scroll = (total_h - (area.y + area.h - y0)).max(0.0);
-        if self.scroll_y > max_scroll { self.scroll_y = max_scroll; }
-        unsafe { rt.PopAxisAlignedClip(); }
-    }
-
     // --- Page: Settings (clipped scroll + config backup/recovery) ---
     fn render_settings_page(&mut self, rt: &ID2D1RenderTarget, br: &ID2D1SolidColorBrush, area: RectF, st: &StateFileModel) {
         let y0 = self.draw_page_header(rt, br, area, "Settings", "Tray behavior, Windows startup, CLI pipe control and portable config.", false);
@@ -1786,7 +1640,21 @@ impl AppState {
         };
         self.draw_setting_row_card(rt, br, RectF::new(area.x, sy + 240.0, area.w, 68.0), RgbColor::new(56, 189, 248), IconGlyph::Usb, "OpenRGB SDK bridge (optional)", &bridge_desc, st.openrgb_bridge_enabled, HitId::OpenRgbToggle);
 
-        let cfg = RectF::new(area.x, sy + 320.0, area.w, 72.0);
+        let af = RectF::new(area.x, sy + 320.0, area.w, 148.0);
+        self.fill_card(rt, br, af, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+        let cur = self.engine.active_focus_label();
+        let f_desc = if cur.is_empty() { "Switch profiles automatically for fullscreen video or games.".into() } else { format!("Active: {cur}") };
+        self.draw_icon_badge(rt, br, af.x + 18.0, af.y + 12.0, 34.0, RgbColor::new(124, 106, 246), IconGlyph::Focus);
+        self.draw_text(rt, br, "App-focus profiles", &self.fonts.card_title, RectF::new(af.x + 64.0, af.y + 10.0, af.w - 140.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, &f_desc, &self.fonts.small, RectF::new(af.x + 64.0, af.y + 29.0, af.w - 140.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_toggle(rt, br, af.x + af.w - 60.0, af.y + 18.0, st.auto_focus_profiles, HitId::AutoFocusToggle);
+        let hw = (af.w - 54.0) * 0.5;
+        self.draw_text(rt, br, "Fullscreen video / media", &self.fonts.small_semi, RectF::new(af.x + 18.0, af.y + 68.0, hw, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_combo(rt, br, RectF::new(af.x + 18.0, af.y + 90.0, hw, 36.0), &st.media_fullscreen_preset, HitId::MediaFocusCombo);
+        self.draw_text(rt, br, "Games & creative apps", &self.fonts.small_semi, RectF::new(af.x + 36.0 + hw, af.y + 68.0, hw, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_combo(rt, br, RectF::new(af.x + 36.0 + hw, af.y + 90.0, hw, 36.0), &st.gaming_preset, HitId::GameFocusCombo);
+
+        let cfg = RectF::new(area.x, sy + 480.0, area.w, 72.0);
         self.fill_card(rt, br, cfg, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
         let cst = self.engine.config_load_status().label();
         let bak = if self.engine.backup_exists() { "available" } else { "none yet" };
@@ -1798,7 +1666,7 @@ impl AppState {
         }
         self.draw_glass_button(rt, br, RectF::new(cfg.x + cfg.w - 110.0, cfg.y + 20.0, 92.0, 32.0), "Reset", 2, HitId::ResetConfigBtn);
 
-        let code = RectF::new(area.x, sy + 408.0, area.w, 108.0);
+        let code = RectF::new(area.x, sy + 568.0, area.w, 108.0);
         self.fill_card(rt, br, code, 12.0, c4(RECESSED_BG), c4(GLASS_BORDER));
         self.draw_text(rt, br, "SpiderRGB.exe --progress 65 --label \"FFmpeg\"\nSpiderRGB.exe --progress-done\nSpiderRGB.exe --preset \"Music Party\"\nSpiderRGB.exe --diag", &self.fonts.mono, RectF::new(code.x + 18.0, code.y + 14.0, code.w - 36.0, code.h - 24.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
         self.draw_text(rt, br, "Portable config saves atomically to spiderrgb_state.json beside SpiderRGB.exe after your first change.", &self.fonts.small, RectF::new(area.x + 4.0, code.y + code.h + 12.0, area.w - 8.0, 20.0), c4(TEXT_MUTED), DWRITE_TEXT_ALIGNMENT_LEADING);
@@ -2328,6 +2196,7 @@ impl AppState {
                 if let Some(zid) = self.zone_list_ids.get(i).cloned() {
                     self.selected_zone = Some(zid);
                     self.editing_zone = true;
+                    self.scroll_y = 0.0;
                 }
             }
             HitId::ZonePowerToggle => {
@@ -2457,16 +2326,64 @@ impl AppState {
             HitId::ProgressZoneCombo => { if !was_dd { self.open_dropdown(DropdownKind::ProgressZone); } }
             HitId::MirrorZoneCombo => { if !was_dd { self.open_dropdown(DropdownKind::MirrorZone); } }
             HitId::BottomUpCheck => self.engine.update_state(|s| s.progress_bottom_to_top = !s.progress_bottom_to_top),
+            HitId::ZoneProgPrimaryCheck => {
+                if let Some(z) = self.selected_zone.clone() {
+                    self.engine.update_state(|s| {
+                        let on = s.auto_case_progress_overlay && s.progress_zone_id.as_deref() == Some(z.as_str());
+                        if on {
+                            s.auto_case_progress_overlay = false;
+                            s.progress_zone_id = None;
+                        } else {
+                            s.auto_case_progress_overlay = true;
+                            s.progress_zone_id = Some(z);
+                        }
+                    });
+                }
+            }
+            HitId::ZoneProgMirrorCheck => {
+                if let Some(z) = self.selected_zone.clone() {
+                    self.engine.update_state(|s| {
+                        let on = s.mirror_progress_to_cooler_ring && s.progress_mirror_zone_id.as_deref() == Some(z.as_str());
+                        if on {
+                            s.mirror_progress_to_cooler_ring = false;
+                            s.progress_mirror_zone_id = None;
+                        } else {
+                            s.mirror_progress_to_cooler_ring = true;
+                            s.progress_mirror_zone_id = Some(z);
+                        }
+                    });
+                }
+            }
+            HitId::ZoneAlertCheck => {
+                if let Some(z) = self.selected_zone.clone() {
+                    self.engine.update_state(|s| {
+                        let on = s.gpu_thermal_alert_on_ring && s.thermal_alert_zone_id.as_deref() == Some(z.as_str());
+                        if on {
+                            s.gpu_thermal_alert_on_ring = false;
+                            s.thermal_alert_zone_id = None;
+                        } else {
+                            s.telemetry_enabled = true;
+                            s.gpu_thermal_alert_on_ring = true;
+                            s.thermal_alert_zone_id = Some(z);
+                        }
+                    });
+                }
+            }
             HitId::TestDownloadBtn | HitId::TestCopyBtn | HitId::TestRenderBtn => {
                 let cat = match id {
                     HitId::TestCopyBtn => ProgressCategory::FileTransfer,
                     HitId::TestRenderBtn => ProgressCategory::Render,
                     _ => ProgressCategory::Download,
                 };
-                if self.engine.snapshot_state().progress_zone_id.is_none() {
-                    self.engine.set_notice("Select a Primary target zone in Automation before testing.", false);
-                } else {
-                    self.engine.update_state(|s| s.auto_case_progress_overlay = true);
+                if let Some(z) = self.selected_zone.clone() {
+                    self.engine.update_state(|s| {
+                        if s.progress_zone_id.is_none() {
+                            s.progress_zone_id = Some(z);
+                        }
+                        s.auto_case_progress_overlay = true;
+                    });
+                }
+                if self.engine.snapshot_state().progress_zone_id.is_some() {
                     self.engine.ensure_lighting_ready(false);
                     self.engine.trigger_progress_demo(cat);
                 }
@@ -2560,7 +2477,26 @@ impl AppState {
                             self.engine.apply_preset(&val);
                             self.selected_preset = val;
                         }
-                        DropdownKind::IdleTelemetry => { if let Some(&m) = IdleTelemetryMode::ALL.get(idx) { self.engine.update_state(|s| s.idle_telemetry_mode = m); } }
+                        DropdownKind::IdleTelemetry => {
+                            if let Some(&m) = IdleTelemetryMode::ALL.get(idx) {
+                                let zid = self.selected_zone.clone();
+                                self.engine.update_state(|s| {
+                                    if m == IdleTelemetryMode::Off {
+                                        s.idle_telemetry_mode = IdleTelemetryMode::Off;
+                                        if s.telemetry_zone_id == zid {
+                                            s.telemetry_zone_id = None;
+                                        }
+                                        if !s.gpu_thermal_alert_on_ring {
+                                            s.telemetry_enabled = false;
+                                        }
+                                    } else {
+                                        s.idle_telemetry_mode = m;
+                                        s.telemetry_enabled = true;
+                                        s.telemetry_zone_id = zid;
+                                    }
+                                });
+                            }
+                        }
                         DropdownKind::MediaFocusPreset => self.engine.update_state(|s| s.media_fullscreen_preset = val),
                         DropdownKind::GameFocusPreset => self.engine.update_state(|s| s.gaming_preset = val),
                         DropdownKind::ProgressZone => self.engine.update_state(|s| s.progress_zone_id = opt_id),
@@ -2818,7 +2754,7 @@ pub unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
             } else if let Some(d) = app.discovery.as_mut() {
                 d.scroll = if delta < 0 { d.scroll + 1 } else { d.scroll.saturating_sub(1) };
                 app.invalidate();
-            } else if !app.editing_zone {
+            } else {
                 app.scroll_y = (app.scroll_y + if delta < 0 { 48.0 } else { -48.0 }).max(0.0);
                 app.invalidate();
             }
@@ -3011,8 +2947,6 @@ mod preview_tests {
             let snaps = [
                 (Page::Devices, false, "wr_devices.bmp"),
                 (Page::Devices, true, "wr_editor.bmp"),
-                (Page::Themes, false, "wr_themes.bmp"),
-                (Page::Automation, false, "wr_automation.bmp"),
                 (Page::Settings, false, "wr_settings.bmp"),
                 (Page::Diagnostics, false, "wr_diagnostics.bmp"),
             ];

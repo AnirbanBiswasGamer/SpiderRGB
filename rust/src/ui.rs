@@ -241,6 +241,15 @@ enum HitId {
     WizCancelBtn,
     WizSaveBtn,
     WizBackdrop,
+    // Discovery Welcome & Popup
+    StartDiscoveryBtn,
+    DiscRescanBtn,
+    DiscCtrlToggle(usize),
+    DiscConfigureCtrl(usize),
+    DiscProgressCombo,
+    DiscCloseBtn,
+    DiscDoneBtn,
+    DiscBackdrop,
 }
 
 #[derive(Clone, Copy)]
@@ -307,6 +316,11 @@ struct SetupWizard {
     filtered_model_ids: Vec<String>,
 }
 
+struct DiscoveryModal {
+    scroll: usize,
+    controller_ids: Vec<String>,
+}
+
 struct Fonts {
     brand: IDWriteTextFormat,
     h1: IDWriteTextFormat,
@@ -367,6 +381,7 @@ pub struct AppState {
     taskbar_created_msg: u32,
     dropdown: Option<OpenDropdown>,
     wizard: Option<SetupWizard>,
+    discovery: Option<DiscoveryModal>,
     custom_colors: [COLORREF; 16],
     timer_interval_ms: u32,
     start_minimized: bool,
@@ -541,6 +556,7 @@ impl AppState {
             },
             dropdown: None,
             wizard: None,
+            discovery: None,
             custom_colors,
             timer_interval_ms: 0,
             start_minimized,
@@ -1090,6 +1106,7 @@ impl AppState {
             Page::Diagnostics => self.render_diagnostics_page(&rt, &br, area, &ctrls, &zones),
         }
 
+        self.render_discovery_overlay(&rt, &br, &st, &ctrls, &zones);
         self.render_wizard_overlay(&rt, &br);
         self.render_dropdown_overlay(&rt, &br);
 
@@ -1186,7 +1203,7 @@ impl AppState {
         self.draw_text(rt, br, title, &self.fonts.h1, RectF::new(area.x, area.y, area.w - 230.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
         self.draw_text(rt, br, subtitle, &self.fonts.body, RectF::new(area.x, area.y + 38.0, area.w - 20.0, 22.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
         if show_actions {
-            self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 196.0, area.y + 4.0, 108.0, 32.0), "Rescan", 0, HitId::HeaderRescan);
+            self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 196.0, area.y + 4.0, 108.0, 32.0), "Discover", 0, HitId::StartDiscoveryBtn);
             self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 80.0, area.y + 4.0, 80.0, 32.0), "All off", 2, HitId::HeaderAllOff);
         }
         area.y + 74.0
@@ -1204,6 +1221,29 @@ impl AppState {
         uncfg: usize,
         frames: &HashMap<String, Vec<RgbColor>>,
     ) {
+        if (!st.has_configured_controllers || zones.is_empty()) && self.search_query.trim().is_empty() {
+            let cx = area.x + area.w * 0.5;
+            let cy = area.y + (area.h - 24.0) * 0.44;
+            self.draw_radial_glow(rt, cx, cy - 66.0, 150.0, 110.0, RgbColor::new(56, 189, 248), 0.14);
+            self.draw_radial_glow(rt, cx + 28.0, cy - 52.0, 130.0, 96.0, RgbColor::new(168, 85, 247), 0.11);
+            if let Some(bmp) = &self.logo_bmp {
+                let lr = RectF::new(cx - 38.0, cy - 104.0, 76.0, 76.0);
+                unsafe { rt.DrawBitmap(bmp, Some(&lr.r()), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None); }
+            }
+            self.draw_text(rt, br, "Discover your RGB devices", &self.fonts.h1, RectF::new(area.x + 40.0, cy - 10.0, area.w - 80.0, 38.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_CENTER);
+            let sub = if zones.is_empty() && st.has_configured_controllers {
+                "No compatible controller is active yet. Scan again or enable the optional OpenRGB bridge."
+            } else {
+                "Scan USB HID, GPU I2C and optional OpenRGB devices to configure each RGB zone."
+            };
+            self.draw_text(rt, br, sub, &self.fonts.body, RectF::new(area.x + 60.0, cy + 32.0, area.w - 120.0, 24.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_CENTER);
+            self.draw_glass_button(rt, br, RectF::new(cx - 108.0, cy + 74.0, 216.0, 42.0), "Scan for devices", 1, HitId::StartDiscoveryBtn);
+            let br_lbl = if st.openrgb_bridge_enabled { "OpenRGB bridge: On" } else { "OpenRGB bridge" };
+            self.draw_glass_button(rt, br, RectF::new(cx - 166.0, cy + 132.0, 162.0, 30.0), br_lbl, 0, HitId::EnableOpenRgbQuickBtn);
+            self.draw_glass_button(rt, br, RectF::new(cx + 8.0, cy + 132.0, 158.0, 30.0), "Compatibility", 0, HitId::OpenDiagBtn);
+            return;
+        }
+
         let sys = self.engine.sys_info();
         let sub = format!("{}  •  {}", sys.motherboard_name, sys.gpu_name);
         let y0 = self.draw_page_header(rt, br, area, "Devices", &sub, true);
@@ -1881,6 +1921,95 @@ impl AppState {
     }
 
     // --- Header Setup & LED Counter Wizard Modal (matched frosted glass!) ---
+    fn render_discovery_overlay(
+        &mut self,
+        rt: &ID2D1RenderTarget,
+        br: &ID2D1SolidColorBrush,
+        st: &StateFileModel,
+        ctrls: &[crate::engine::ControllerInfo],
+        zones: &[ZoneInfo],
+    ) {
+        let Some(scroll) = self.discovery.as_mut().map(|d| {
+            d.controller_ids = ctrls.iter().map(|c| c.id.clone()).collect();
+            let max_s = ctrls.len().saturating_sub(4);
+            if d.scroll > max_s { d.scroll = max_s; }
+            d.scroll
+        }) else { return };
+
+        let full = RectF::new(0.0, 0.0, self.client_w, self.client_h);
+        self.fill_rr(rt, br, full, 0.0, rgba(0, 0, 0, 0.68));
+        self.hit_boxes.push(HitBox { rect: full, id: HitId::DiscBackdrop });
+
+        let mw = 740.0;
+        let mh = 540.0;
+        let mx = (self.client_w - mw) * 0.5;
+        let my = ((self.client_h - mh) * 0.5).max(16.0);
+        self.fill_card(rt, br, RectF::new(mx, my, mw, mh), 16.0, c4(PANEL_DARK), rgba(255, 255, 255, 0.14));
+
+        self.draw_text(rt, br, "Device discovery", &self.fonts.h2, RectF::new(mx + 24.0, my + 18.0, 420.0, 28.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        let sub = format!("Found {} controller(s)  •  {} active zone(s)  •  Configure components below", ctrls.len(), zones.len());
+        self.draw_text(rt, br, &sub, &self.fonts.small, RectF::new(mx + 24.0, my + 46.0, mw - 180.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_glass_button(rt, br, RectF::new(mx + mw - 134.0, my + 20.0, 110.0, 32.0), "Rescan", 0, HitId::DiscRescanBtn);
+
+        unsafe {
+            br.SetColor(&rgba(255, 255, 255, 0.07));
+            rt.DrawLine(D2D_POINT_2F { X: mx + 24.0, Y: my + 76.0 }, D2D_POINT_2F { X: mx + mw - 24.0, Y: my + 76.0 }, br, 1.0, None);
+        }
+
+        let mut cy = my + 90.0;
+        if ctrls.is_empty() {
+            let empty = RectF::new(mx + 24.0, cy + 12.0, mw - 48.0, 210.0);
+            self.fill_card(rt, br, empty, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+            self.draw_text(rt, br, "No compatible native RGB devices found", &self.fonts.card_title, RectF::new(empty.x + 24.0, empty.y + 42.0, empty.w - 48.0, 24.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_CENTER);
+            let cands = self.engine.hardware_candidates().len();
+            let msg = format!("Scanned {} hardware candidate(s) passively.\nEnable the optional OpenRGB SDK bridge or export a report to add support.", cands);
+            self.draw_text(rt, br, &msg, &self.fonts.body, RectF::new(empty.x + 36.0, empty.y + 72.0, empty.w - 72.0, 44.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_CENTER);
+            let bw = 186.0;
+            let bx = empty.x + (empty.w - (bw * 2.0 + 12.0)) * 0.5;
+            self.draw_glass_button(rt, br, RectF::new(bx, empty.y + 138.0, bw, 34.0), if st.openrgb_bridge_enabled { "OpenRGB bridge: On" } else { "Enable OpenRGB bridge" }, 1, HitId::EnableOpenRgbQuickBtn);
+            self.draw_glass_button(rt, br, RectF::new(bx + bw + 12.0, empty.y + 138.0, bw, 34.0), "Export report", 0, HitId::ExportDiagBtn);
+        } else {
+            let vis_end = (scroll + 4).min(ctrls.len());
+            for i in scroll..vis_end {
+                let c = &ctrls[i];
+                let cr = RectF::new(mx + 24.0, cy, mw - 48.0, 68.0);
+                self.fill_card(rt, br, cr, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+                let badge_col = if !c.enabled { RgbColor::new(92, 104, 124) } else if c.needs_setup { RgbColor::new(245, 190, 72) } else { RgbColor::new(52, 195, 118) };
+                self.draw_icon_badge(rt, br, cr.x + 16.0, cr.y + 17.0, 34.0, badge_col, IconGlyph::Usb);
+                self.draw_text(rt, br, &c.name, &self.fonts.body_semi, RectF::new(cr.x + 62.0, cr.y + 12.0, cr.w - 280.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+                let setup_txt = if c.needs_setup { "Needs header setup" } else if c.enabled { "Enabled" } else { "Off" };
+                let meta = format!("{}  •  {}  •  {} zone(s)  •  {}", c.driver_family, c.compatibility.label(), c.zone_count, setup_txt);
+                self.draw_text(rt, br, &meta, &self.fonts.small, RectF::new(cr.x + 62.0, cr.y + 36.0, cr.w - 280.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+
+                let has_passive = self.engine.zones(true).iter().any(|z| z.controller_id == c.id && z.is_passive_header);
+                if has_passive {
+                    self.draw_glass_button(rt, br, RectF::new(cr.x + cr.w - 168.0, cr.y + 19.0, 96.0, 30.0), "Configure", if c.needs_setup { 1 } else { 0 }, HitId::DiscConfigureCtrl(i));
+                }
+                self.draw_toggle(rt, br, cr.x + cr.w - 58.0, cr.y + 23.0, c.enabled, HitId::DiscCtrlToggle(i));
+                cy += 78.0;
+            }
+            if ctrls.len() > 4 {
+                self.draw_text(rt, br, &format!("Scroll to view more ({} total controllers)", ctrls.len()), &self.fonts.small, RectF::new(mx + 24.0, cy - 4.0, mw - 48.0, 18.0), c4(TEXT_MUTED), DWRITE_TEXT_ALIGNMENT_CENTER);
+            }
+
+            // Quick-pick universal light strip progress bar zone
+            let pr = RectF::new(mx + 24.0, my + mh - 122.0, mw - 48.0, 56.0);
+            self.fill_card(rt, br, pr, 12.0, c4(RECESSED_BG), c4(GLASS_BORDER));
+            self.draw_icon_badge(rt, br, pr.x + 14.0, pr.y + 12.0, 32.0, RgbColor::new(56, 189, 248), IconGlyph::Progress);
+            self.draw_text(rt, br, "Progress bar light strip (optional)", &self.fonts.body_semi, RectF::new(pr.x + 56.0, pr.y + 10.0, 290.0, 18.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+            self.draw_text(rt, br, "Downloads, file copies, renders & CLI --progress", &self.fonts.small, RectF::new(pr.x + 56.0, pr.y + 29.0, 320.0, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+            let zlbl = st.progress_zone_id.as_deref()
+                .and_then(|id| zones.iter().find(|z| z.id == id))
+                .map(|z| z.name.clone())
+                .unwrap_or_else(|| "None (Disabled)".into());
+            self.draw_combo(rt, br, RectF::new(pr.x + pr.w - 280.0, pr.y + 11.0, 264.0, 34.0), &zlbl, HitId::DiscProgressCombo);
+        }
+
+        self.draw_glass_button(rt, br, RectF::new(mx + 24.0, my + mh - 48.0, 134.0, 32.0), "Export report", 0, HitId::ExportDiagBtn);
+        self.draw_glass_button(rt, br, RectF::new(mx + mw - 234.0, my + mh - 48.0, 92.0, 32.0), "Close", 0, HitId::DiscCloseBtn);
+        self.draw_glass_button(rt, br, RectF::new(mx + mw - 134.0, my + mh - 48.0, 110.0, 32.0), "Done", 1, HitId::DiscDoneBtn);
+    }
+
     fn render_wizard_overlay(&mut self, rt: &ID2D1RenderTarget, br: &ID2D1SolidColorBrush) {
         let Some((hdr_ids, active_idx, zone_id, max_leds, only_single, custom_name, search, model_label, per_unit, qty, chained, led_count, scroll)) = self.wizard.as_ref().map(|w| {
             (w.header_ids.clone(), w.active_header_idx, w.zone_id.clone(), w.max_leds, w.only_single_led, w.custom_name.clone(), w.search.clone(), w.model_label.clone(), w.per_unit_leds, w.quantity, w.daisy_chained, w.led_count, w.list_scroll)
@@ -2027,6 +2156,19 @@ impl AppState {
             }
             return Some(HitId::WizBackdrop);
         }
+        if self.discovery.is_some() {
+            for hb in self.hit_boxes.iter().rev() {
+                let is_disc = matches!(
+                    hb.id,
+                    HitId::DiscRescanBtn | HitId::DiscCtrlToggle(_) | HitId::DiscConfigureCtrl(_)
+                    | HitId::DiscProgressCombo | HitId::DiscCloseBtn | HitId::DiscDoneBtn
+                    | HitId::EnableOpenRgbQuickBtn | HitId::ExportDiagBtn
+                    | HitId::CapMin | HitId::CapMax | HitId::CapClose
+                );
+                if is_disc && hb.rect.contains(px, py) { return Some(hb.id); }
+            }
+            return Some(HitId::DiscBackdrop);
+        }
         for hb in self.hit_boxes.iter().rev() {
             if matches!(hb.id, HitId::DropdownItem(_)) { continue; }
             if hb.rect.contains(px, py) { return Some(hb.id); }
@@ -2086,6 +2228,7 @@ impl AppState {
             DropdownKind::IdleTelemetry => HitId::IdleTelemetryCombo,
             DropdownKind::MediaFocusPreset => HitId::MediaFocusCombo,
             DropdownKind::GameFocusPreset => HitId::GameFocusCombo,
+            DropdownKind::ProgressZone if self.discovery.is_some() => HitId::DiscProgressCombo,
             DropdownKind::ProgressZone => HitId::ProgressZoneCombo,
             DropdownKind::MirrorZone => HitId::MirrorZoneCombo,
             DropdownKind::TelemetryZone => HitId::TelemetryZoneCombo,
@@ -2460,6 +2603,38 @@ impl AppState {
                 }
             }
             HitId::WizCancelBtn | HitId::WizBackdrop => self.close_wizard(),
+            HitId::StartDiscoveryBtn => {
+                self.engine.scan_hardware();
+                self.discovery = Some(DiscoveryModal { scroll: 0, controller_ids: Vec::new() });
+            }
+            HitId::DiscRescanBtn => self.engine.scan_hardware(),
+            HitId::DiscCtrlToggle(i) => {
+                if let Some(cid) = self.discovery.as_ref().and_then(|d| d.controller_ids.get(i)).cloned() {
+                    let cur = self.engine.snapshot_state().enabled_controllers.get(&cid).copied().unwrap_or(false);
+                    self.engine.set_controller_enabled(&cid, !cur);
+                }
+            }
+            HitId::DiscConfigureCtrl(i) => {
+                if let Some(cid) = self.discovery.as_ref().and_then(|d| d.controller_ids.get(i)).cloned()
+                    && let Some(zid) = self.engine.zones(true).into_iter().find(|z| z.controller_id == cid && z.is_passive_header).map(|z| z.id)
+                {
+                    self.open_wizard(Some(&zid));
+                }
+            }
+            HitId::DiscProgressCombo => { if !was_dd { self.open_dropdown(DropdownKind::ProgressZone); } }
+            HitId::DiscCloseBtn | HitId::DiscBackdrop => self.discovery = None,
+            HitId::DiscDoneBtn => {
+                self.discovery = None;
+                let has_any = !self.engine.controllers().is_empty();
+                if has_any && !self.engine.snapshot_state().has_configured_controllers {
+                    self.engine.ensure_lighting_ready(false);
+                    if self.engine.all_zones_off() {
+                        self.engine.apply_preset("Spider Red & Cyan");
+                    }
+                }
+                self.page = Page::Devices;
+                self.scroll_y = 0.0;
+            }
             HitId::SidebarSearchBox | HitId::PresetNameBox | HitId::WizNameBox | HitId::WizSearchBox => {}
         }
         self.engine.refresh_frames_now();
@@ -2635,6 +2810,9 @@ pub unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
             } else if let Some(w) = app.wizard.as_mut() {
                 w.list_scroll = if delta < 0 { w.list_scroll + 1 } else { w.list_scroll.saturating_sub(1) };
                 app.invalidate();
+            } else if let Some(d) = app.discovery.as_mut() {
+                d.scroll = if delta < 0 { d.scroll + 1 } else { d.scroll.saturating_sub(1) };
+                app.invalidate();
             } else if !app.editing_zone {
                 app.scroll_y = (app.scroll_y + if delta < 0 { 48.0 } else { -48.0 }).max(0.0);
                 app.invalidate();
@@ -2671,6 +2849,7 @@ pub unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
             } else if wparam.0 == 0x1B {
                 if app.dropdown.is_some() { app.dropdown = None; }
                 else if app.wizard.is_some() { app.close_wizard(); }
+                else if app.discovery.is_some() { app.discovery = None; }
                 else if !app.search_query.is_empty() && app.focused_field == Some(TextFieldKind::SidebarSearch) { app.search_query.clear(); }
                 else if app.editing_zone { app.editing_zone = false; }
                 else { app.focused_field = None; }
@@ -2846,6 +3025,11 @@ mod preview_tests {
             app.render_to_dc(hdc);
             save_bmp(&format!("{out_dir}\\wr_devices_empty.bmp"), w, h, std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize));
             app.engine.inject_mock_controllers(descs.clone(), SystemHardwareInfo { motherboard_name: "MSI B550M-P".into(), gpu_name: "NVIDIA RTX 2070 SUPER".into() });
+            app.discovery = Some(DiscoveryModal { scroll: 0, controller_ids: Vec::new() });
+            app.page = Page::Devices;
+            app.render_to_dc(hdc);
+            save_bmp(&format!("{out_dir}\\wr_discovery.bmp"), w, h, std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize));
+            app.discovery = None;
             app.open_wizard(Some("msi_1462_7c95:jrainbow2"));
             app.render_to_dc(hdc);
             save_bmp(&format!("{out_dir}\\wr_wizard.bmp"), w, h, std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize));

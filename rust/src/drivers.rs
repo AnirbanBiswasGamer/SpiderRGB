@@ -991,13 +991,22 @@ impl LogitechHidppController {
 
     fn friendly_name(pid: u16) -> (&'static str, &'static str, ZoneKind) {
         match pid {
-            0xC08B | 0xC08D => ("Logitech G502 HERO", "G502 HERO", ZoneKind::Mouse),
+            0xC08B => ("Logitech G502 HERO", "G502 HERO", ZoneKind::Mouse),
+            0xC08D => ("Logitech G502 LIGHTSPEED", "G502 LS", ZoneKind::Mouse),
+            0xC332 => ("Logitech G502 Proteus Spectrum", "G502 PS", ZoneKind::Mouse),
+            0xC084 => ("Logitech G102 / G203 Prodigy", "G203 Mouse", ZoneKind::Mouse),
             0xC092 => ("Logitech G203 LIGHTSYNC", "G203 Mouse", ZoneKind::Mouse),
             0xC094 => ("Logitech G PRO X Superlight", "G PRO X", ZoneKind::Mouse),
             0xC088 => ("Logitech G PRO Wireless", "G PRO Mouse", ZoneKind::Mouse),
             0xC08C => ("Logitech G PRO Gaming Mouse", "G PRO Mouse", ZoneKind::Mouse),
-            0xC081 => ("Logitech G900 / G903", "G903 Mouse", ZoneKind::Mouse),
+            0xC081 => ("Logitech G900 Chaos Spectrum", "G900 Mouse", ZoneKind::Mouse),
+            0xC086 => ("Logitech G903 Wireless", "G903 Mouse", ZoneKind::Mouse),
+            0xC087 => ("Logitech G703 Wireless", "G703 Mouse", ZoneKind::Mouse),
+            0xC090 => ("Logitech G703 HERO Wireless", "G703 HERO", ZoneKind::Mouse),
             0xC099 => ("Logitech G502 X Plus", "G502 X", ZoneKind::Mouse),
+            0xC335 => ("Logitech G910 Orion Spectrum", "G910 KB", ZoneKind::Keyboard),
+            0xC336 => ("Logitech G213 Prodigy", "G213 KB", ZoneKind::Keyboard),
+            0xC33C => ("Logitech G512 / G513 RGB", "G513 KB", ZoneKind::Keyboard),
             0xC33F | 0xC33E => ("Logitech G815 / G915", "G Keyboard", ZoneKind::Keyboard),
             0xC339 => ("Logitech G PRO Keyboard", "G PRO KB", ZoneKind::Keyboard),
             _ => ("Logitech G-Series HID++", "Logitech G", ZoneKind::Mouse),
@@ -1227,7 +1236,7 @@ pub struct AsusAuraUsbController {
 impl AsusAuraUsbController {
     const VID: u16 = 0x0B05;
     const KNOWN_PIDS: &[u16] = &[
-        0x18F3, 0x1939, 0x19AF, 0x18A3, 0x18A5, 0x1872, 0x1867, 0x18DD, 0x1A52,
+        0x18F3, 0x1939, 0x19AF, 0x19AC, 0x19AE, 0x18A3, 0x18A5, 0x1872, 0x1867, 0x1889, 0x18DD, 0x1A52,
     ];
     const MAX_LEDS_PER_PKT: usize = 20;
 

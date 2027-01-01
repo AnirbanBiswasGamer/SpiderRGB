@@ -34,7 +34,9 @@ use windows::core::PCWSTR;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a.eq_ignore_ascii_case("--diag")) {
+    let is_diag = args.iter().any(|a| a.eq_ignore_ascii_case("--diag"));
+    let is_probe = args.iter().any(|a| a.eq_ignore_ascii_case("--probe"));
+    if is_diag || is_probe {
         let sys_info = crate::hardware_db::SystemHardwareInfo::detect();
         let state_path = crate::util::default_state_path();
         let backup_path = state_path.with_extension("json.bak");
@@ -72,7 +74,11 @@ fn main() {
             logs: crate::diagnostics::recent_logs(20),
             notes: "Passive diagnostic scan completed with zero lighting writes.".into(),
         };
-        let _ = crate::diagnostics::export_diagnostic_report(&rep);
+        if is_probe {
+            let _ = crate::diagnostics::export_probe_json(&rep);
+        } else {
+            let _ = crate::diagnostics::export_diagnostic_report(&rep);
+        }
         return;
     }
     let start_minimized = args.iter().any(|a| a.eq_ignore_ascii_case("--minimized"));

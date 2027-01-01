@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Request Device Support — SpiderRGB</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" type="image/png" href="assets/SpiderRGB.png" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/SpiderRGB.png" alt="SpiderRGB logo" />
+        <span>SpiderRGB</span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="supported.html">Supported Devices</a>
+        <a class="active" href="request.html">Request Support</a>
+        <a href="https://github.com/AnirbanBiswasGamer/SpiderRGB" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="page-head">
+      <h1>Request Device Support</h1>
+      <p>
+        Run a passive scan with SpiderRGB, drop the sanitized <code>spiderrgb_probe.json</code> below, and open a pre-filled GitHub issue. No personal paths, usernames, or serial numbers are ever included.
+      </p>
+    </section>
+
+    <section class="grid-3">
+      <div class="card">
+        <span class="pill pill-blue">Step 1</span>
+        <h3 class="mt-2">Run passive probe</h3>
+        <p>Run <code>SpiderRGB.exe --probe</code> (or click <strong>Export report</strong> inside Help &amp; diagnostics).</p>
+      </div>
+      <div class="card">
+        <span class="pill pill-blue">Step 2</span>
+        <h3 class="mt-2">Inspect scan JSON</h3>
+        <p>Drop <code>spiderrgb_probe.json</code> below to see which devices are supported vs. missing.</p>
+      </div>
+      <div class="card">
+        <span class="pill pill-blue">Step 3</span>
+        <h3 class="mt-2">Submit to GitHub</h3>
+        <p>Review the generated report and click once to open a pre-filled <code>hardware</code> request issue.</p>
+      </div>
+    </section>
+
+    <section class="section">
+      <div id="dropzone" class="dropzone" tabindex="0">
+        <h3>Drop <code>spiderrgb_probe.json</code> here</h3>
+        <p>or click to choose the file generated beside <code>SpiderRGB.exe</code></p>
+        <input id="file-input" type="file" accept=".json,application/json" class="hidden" />
+      </div>
+
+      <div id="probe-results" class="mt-3 hidden">
+        <div class="card">
+          <div class="section-head" style="margin-bottom:12px;">
+            <div>
+              <h3>Scan summary</h3>
+              <p id="probe-meta" class="lead"></p>
+            </div>
+            <button id="submit-probe-btn" class="btn btn-primary" type="button">Submit to GitHub</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Kind</th>
+                  <th>VID:PID / Bus</th>
+                  <th>Usage / Report Lengths</th>
+                  <th>Driver</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="probe-tbody"></tbody>
+            </table>
+          </div>
+          <p id="probe-note" class="mt-2" style="font-size:0.85rem; color:var(--muted);">
+            Your file is parsed 100% locally in your browser — nothing is uploaded until you submit the GitHub issue.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="card">
+        <h3>Manual device request</h3>
+        <p style="font-size:0.9rem;">Adding an ARGB fan/strip/AIO LED count or a device without a JSON probe? Fill this out instead.</p>
+        <div class="form-grid">
+          <div class="field">
+            <label for="m-type">Device type</label>
+            <select id="m-type">
+              <option>ARGB Fan / Strip / AIO (LED count)</option>
+              <option>Motherboard RGB Controller</option>
+              <option>GPU RGB</option>
+              <option>Mouse / Keyboard / Headset</option>
+              <option>USB ARGB Hub / Other</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="m-brand">Brand</label>
+            <input id="m-brand" type="text" placeholder="e.g. Lian Li, Corsair, Razer" />
+          </div>
+          <div class="field">
+            <label for="m-model">Model name</label>
+            <input id="m-model" type="text" placeholder="e.g. UNI FAN SL-INF 120" />
+          </div>
+          <div class="field">
+            <label for="m-vidpid">VID:PID or LED count (optional)</label>
+            <input id="m-vidpid" type="text" placeholder="e.g. 046D:C08B or 20 LEDs" />
+          </div>
+        </div>
+        <div class="field mt-2">
+          <label for="m-notes">Notes (optional)</label>
+          <textarea id="m-notes" rows="3" placeholder="Does it work with OpenRGB? How many zones/headers does it have?"></textarea>
+        </div>
+        <div class="mt-3">
+          <button id="submit-manual-btn" class="btn btn-primary" type="button">Open GitHub Hardware Request</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="container footer">
+    <span>SpiderRGB Device Support Portal — powered by GitHub Pages &amp; GitHub Issues</span>
+    <a href="supported.html">← Back to Supported Devices</a>
+  </footer>
+
+  <script>
+    const REPO = 'AnirbanBiswasGamer/SpiderRGB';
+    let lastProbe = null;
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    function statusBadge(st, compat) {
+      const c = (compat || '').toLowerCase();
+      if (c === 'tested' || c === 'verified') return `<span class="pill pill-green">${esc(compat)}</span>`;
+      if (c === 'experimental') return `<span class="pill pill-amber">Experimental</span>`;
+      if (st === 'ready') return `<span class="pill pill-green">Ready</span>`;
+      return `<span class="pill pill-red">${esc(compat || st || 'Unsupported')}</span>`;
+    }
+
+    function handleProbeJson(data) {
+      if (!data || data.format !== 'spiderrgb_probe') {
+        alert('This file does not look like a SpiderRGB spiderrgb_probe.json report.');
+        return;
+      }
+      lastProbe = data;
+      document.getElementById('probe-results').classList.remove('hidden');
+      document.getElementById('probe-meta').textContent =
+        `SpiderRGB v${data.app_version} • ${data.windows} • ${data.motherboard} • ${data.gpu} • ${data.controller_count} ready controller(s)`;
+      const rows = (data.candidates || []).map(c => `
+        <tr>
+          <td>${esc(c.kind)}</td>
+          <td><code>${esc(c.identifier)}</code></td>
+          <td><code>${esc(c.usage_page)}:${esc(c.usage)} • in:${c.input_len} out:${c.output_len} feat:${c.feature_len}</code></td>
+          <td>${esc(c.matched_driver || 'None')}</td>
+          <td>${statusBadge(c.status, c.compatibility)}</td>
+        </tr>
+      `).join('');
+      document.getElementById('probe-tbody').innerHTML = rows || `<tr><td colspan="5" style="color:var(--muted)">No RGB HID or GPU I2C candidates found.</td></tr>`;
+    }
+
+    function loadFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          handleProbeJson(JSON.parse(reader.result));
+        } catch {
+          alert('Could not parse JSON file.');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    const dz = document.getElementById('dropzone');
+    const fi = document.getElementById('file-input');
+    dz.addEventListener('click', () => fi.click());
+    fi.addEventListener('change', e => loadFile(e.target.files[0]));
+    dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dragover'); });
+    dz.addEventListener('dragleave', () => dz.classList.remove('dragover'));
+    dz.addEventListener('drop', e => {
+      e.preventDefault();
+      dz.classList.remove('dragover');
+      loadFile(e.dataTransfer.files[0]);
+    });
+
+    function openIssue(title, body) {
+      const url = `https://github.com/${REPO}/issues/new?labels=hardware&title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+      window.open(url, '_blank', 'noopener');
+    }
+
+    document.getElementById('submit-probe-btn').addEventListener('click', () => {
+      if (!lastProbe) return;
+      const title = `[Hardware Report] ${lastProbe.motherboard} / ${lastProbe.gpu}`;
+      const jsonStr = JSON.stringify(lastProbe, null, 2);
+      const body = [
+        '### System',
+        `- **SpiderRGB:** v${lastProbe.app_version} (${lastProbe.arch})`,
+        `- **Windows:** ${lastProbe.windows}`,
+        `- **Motherboard:** ${lastProbe.motherboard}`,
+        `- **GPU:** ${lastProbe.gpu} (NvAPI: ${lastProbe.nvapi_available ? 'yes' : 'no'})`,
+        '',
+        '### Probe JSON',
+        '```json',
+        jsonStr.slice(0, 5000),
+        '```',
+        '',
+        '### Notes',
+        '_Describe which devices should be supported or any issues observed._'
+      ].join('\n');
+      openIssue(title, body);
+    });
+
+    document.getElementById('submit-manual-btn').addEventListener('click', () => {
+      const type = document.getElementById('m-type').value;
+      const brand = document.getElementById('m-brand').value.trim() || 'Unknown';
+      const model = document.getElementById('m-model').value.trim() || 'Device';
+      const vidpid = document.getElementById('m-vidpid').value.trim() || 'N/A';
+      const notes = document.getElementById('m-notes').value.trim() || '_None provided._';
+      const title = `[Device Request] ${brand} ${model}`;
+      const body = [
+        '### Device Request',
+        `- **Type:** ${type}`,
+        `- **Brand:** ${brand}`,
+        `- **Model:** ${model}`,
+        `- **VID:PID / LED count:** ${vidpid}`,
+        '',
+        '### Notes',
+        notes
+      ].join('\n');
+      openIssue(title, body);
+    });
+  </script>
+</body>
+</html>

@@ -304,6 +304,96 @@ pub fn default_diag_path() -> PathBuf {
     PathBuf::from("spiderrgb_diag.txt")
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ProbeCandidateJson {
+    pub kind: &'static str,
+    pub identifier: String,
+    pub usage_page: String,
+    pub usage: String,
+    pub input_len: u16,
+    pub output_len: u16,
+    pub feature_len: u16,
+    pub matched_driver: Option<String>,
+    pub status: String,
+    pub compatibility: &'static str,
+    pub zones: usize,
+    pub error_category: Option<&'static str>,
+    pub note: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct ProbeReportJson {
+    pub format: &'static str,
+    pub schema_version: u32,
+    pub app_version: &'static str,
+    pub arch: &'static str,
+    pub windows: String,
+    pub motherboard: String,
+    pub gpu: String,
+    pub nvapi_available: bool,
+    pub controller_count: usize,
+    pub ready_zones: usize,
+    pub candidates: Vec<ProbeCandidateJson>,
+}
+
+impl DiagnosticReport {
+    pub fn to_probe_json(&self) -> ProbeReportJson {
+        ProbeReportJson {
+            format: "spiderrgb_probe",
+            schema_version: 1,
+            app_version: self.version,
+            arch: self.arch,
+            windows: self.windows_ver.clone(),
+            motherboard: self.motherboard.clone(),
+            gpu: self.gpu.clone(),
+            nvapi_available: self.nvapi_available,
+            controller_count: self.controller_count,
+            ready_zones: self.ready_zones,
+            candidates: self
+                .candidates
+                .iter()
+                .map(|c| ProbeCandidateJson {
+                    kind: c.kind,
+                    identifier: c.identifier.clone(),
+                    usage_page: format!("0x{:04X}", c.usage_page),
+                    usage: format!("0x{:04X}", c.usage),
+                    input_len: c.input_len,
+                    output_len: c.output_len,
+                    feature_len: c.feature_len,
+                    matched_driver: c.matched_driver.clone(),
+                    status: c.init_status.clone(),
+                    compatibility: c.compatibility.label(),
+                    zones: c.zones,
+                    error_category: c.error_category.map(|e| e.code()),
+                    note: c.note.clone(),
+                })
+                .collect(),
+        }
+    }
+}
+
+pub fn default_probe_path() -> PathBuf {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        return dir.join("spiderrgb_probe.json");
+    }
+    PathBuf::from("spiderrgb_probe.json")
+}
+
+pub fn export_probe_json(report: &DiagnosticReport) -> Result<PathBuf, String> {
+    let path = default_probe_path();
+    let json = serde_json::to_string_pretty(&report.to_probe_json())
+        .map_err(|e| format!("Serialize failed: {e}"))?;
+    let tmp = path.with_extension("json.tmp");
+    fs::write(&tmp, json.as_bytes()).map_err(|e| format!("Write failed: {e}"))?;
+    if fs::rename(&tmp, &path).is_err() {
+        fs::write(&path, json.as_bytes()).map_err(|e| format!("Write failed: {e}"))?;
+        let _ = fs::remove_file(&tmp);
+    }
+    Ok(path)
+}
+
 pub fn export_diagnostic_report(report: &DiagnosticReport) -> Result<PathBuf, String> {
     let path = default_diag_path();
     let txt = report.format_text();
@@ -313,6 +403,7 @@ pub fn export_diagnostic_report(report: &DiagnosticReport) -> Result<PathBuf, St
         fs::write(&path, txt.as_bytes()).map_err(|e| format!("Write failed: {e}"))?;
         let _ = fs::remove_file(&tmp);
     }
+    let _ = export_probe_json(report);
     Ok(path)
 }
 

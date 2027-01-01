@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Supported Devices — SpiderRGB</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="icon" type="image/png" href="assets/SpiderRGB.png" />
+</head>
+<body>
+  <header class="nav">
+    <div class="container nav-inner">
+      <a class="brand" href="index.html">
+        <img src="assets/SpiderRGB.png" alt="SpiderRGB logo" />
+        <span>SpiderRGB</span>
+      </a>
+      <nav class="nav-links">
+        <a href="index.html">Home</a>
+        <a class="active" href="supported.html">Supported Devices</a>
+        <a href="request.html">Request Support</a>
+        <a href="https://github.com/AnirbanBiswasGamer/SpiderRGB" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="page-head">
+      <h1>Supported Devices</h1>
+      <p>
+        Live catalog loaded directly from SpiderRGB's modular JSON files. Native drivers marked <strong>Experimental</strong> need community hardware confirmation before being promoted to Tested/Verified.
+      </p>
+    </section>
+
+    <div class="toolbar">
+      <div class="tabs" role="tablist">
+        <button class="tab active" id="tab-drivers" type="button">Native Drivers &amp; Bridges</button>
+        <button class="tab" id="tab-models" type="button">ARGB Hardware DB</button>
+      </div>
+      <input class="input grow" id="search" type="search" placeholder="Search brand, model, chipset, or VID:PID..." />
+      <select id="cat-filter" class="hidden">
+        <option value="">All categories</option>
+        <option value="Fan">Fans</option>
+        <option value="Strip">Strips</option>
+        <option value="Case">Cases</option>
+        <option value="AIO">AIO Coolers</option>
+        <option value="12V">12V RGB</option>
+      </select>
+      <a class="btn btn-sm btn-primary" href="request.html">+ Request Device</a>
+    </div>
+
+    <section id="panel-drivers">
+      <div class="grid-2" id="drivers-grid"></div>
+    </section>
+
+    <section id="panel-models" class="hidden">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Brand</th>
+              <th>Model</th>
+              <th>Category</th>
+              <th>LEDs</th>
+              <th>ID</th>
+            </tr>
+          </thead>
+          <tbody id="models-body"></tbody>
+        </table>
+      </div>
+      <p id="models-empty" class="mt-2 hidden" style="color:var(--muted);">No models match your search.</p>
+    </section>
+  </main>
+
+  <footer class="container footer">
+    <span>Data source: <code>compatibility.json</code> &amp; <code>hardware_db.json</code></span>
+    <a href="request.html">Missing your device? Submit a probe report →</a>
+  </footer>
+
+  <script>
+    let drivers = [];
+    let models = [];
+    let activeTab = 'drivers';
+
+    function statusPill(status) {
+      const s = (status || '').toLowerCase();
+      if (s === 'verified' || s === 'tested') return `<span class="pill pill-green">${s.charAt(0).toUpperCase() + s.slice(1)}</span>`;
+      if (s === 'experimental') return `<span class="pill pill-amber">Experimental</span>`;
+      return `<span class="pill pill-muted">${status || 'Unknown'}</span>`;
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    function renderDrivers() {
+      const q = document.getElementById('search').value.trim().toLowerCase();
+      const grid = document.getElementById('drivers-grid');
+      const filtered = drivers.filter(d =>
+        !q || [d.display_name, d.driver_family, d.match, d.status, ...(d.supported_features || [])]
+          .join(' ').toLowerCase().includes(q)
+      );
+      if (!filtered.length) {
+        grid.innerHTML = `<div class="card"><p style="color:var(--muted)">No matching drivers found.</p></div>`;
+        return;
+      }
+      grid.innerHTML = filtered.map(d => `
+        <article class="card">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:8px;">
+            <h3>${escapeHtml(d.display_name)}</h3>
+            ${statusPill(d.status)}
+          </div>
+          <p><code>${escapeHtml(d.match)}</code></p>
+          <div class="chips">
+            ${(d.supported_features || []).map(f => `<span class="pill pill-blue">${escapeHtml(f)}</span>`).join('')}
+          </div>
+          ${(d.known_limitations && d.known_limitations.length)
+            ? `<p class="mt-2" style="font-size:0.84rem; color:var(--muted);">Notes: ${escapeHtml(d.known_limitations.join(' • '))}</p>`
+            : ''}
+        </article>
+      `).join('');
+    }
+
+    function renderModels() {
+      const q = document.getElementById('search').value.trim().toLowerCase();
+      const cat = document.getElementById('cat-filter').value;
+      const body = document.getElementById('models-body');
+      const empty = document.getElementById('models-empty');
+      const filtered = models.filter(m => {
+        if (m.id === 'unused') return false;
+        if (cat && m.category !== cat) return false;
+        if (!q) return true;
+        return [m.brand, m.model, m.category, m.id].join(' ').toLowerCase().includes(q);
+      });
+      body.innerHTML = filtered.map(m => `
+        <tr>
+          <td><strong>${escapeHtml(m.brand)}</strong></td>
+          <td>${escapeHtml(m.model)}</td>
+          <td><span class="pill pill-muted">${escapeHtml(m.category)}</span></td>
+          <td>${escapeHtml(m.led_count)}</td>
+          <td><code>${escapeHtml(m.id)}</code></td>
+        </tr>
+      `).join('');
+      empty.classList.toggle('hidden', filtered.length > 0);
+    }
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.getElementById('tab-drivers').classList.toggle('active', tab === 'drivers');
+      document.getElementById('tab-models').classList.toggle('active', tab === 'models');
+      document.getElementById('panel-drivers').classList.toggle('hidden', tab !== 'drivers');
+      document.getElementById('panel-models').classList.toggle('hidden', tab !== 'models');
+      document.getElementById('cat-filter').classList.toggle('hidden', tab !== 'models');
+      if (tab === 'drivers') renderDrivers(); else renderModels();
+    }
+
+    document.getElementById('tab-drivers').addEventListener('click', () => switchTab('drivers'));
+    document.getElementById('tab-models').addEventListener('click', () => switchTab('models'));
+    document.getElementById('search').addEventListener('input', () => {
+      if (activeTab === 'drivers') renderDrivers(); else renderModels();
+    });
+    document.getElementById('cat-filter').addEventListener('change', renderModels);
+
+    Promise.all([
+      fetch('data/compatibility.json').then(r => r.json()),
+      fetch('data/hardware_db.json').then(r => r.json()),
+    ]).then(([d, m]) => {
+      drivers = d;
+      models = m;
+      document.getElementById('tab-models').textContent = `ARGB Hardware DB (${m.filter(x => x.id !== 'unused').length})`;
+      renderDrivers();
+      renderModels();
+    }).catch(() => {
+      document.getElementById('drivers-grid').innerHTML = `<div class="card"><p style="color:var(--red)">Could not load database JSON files.</p></div>`;
+    });
+  </script>
+</body>
+</html>

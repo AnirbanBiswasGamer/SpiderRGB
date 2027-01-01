@@ -1236,34 +1236,36 @@ impl AppState {
         if profiles.len() == 1 {
             let name = &profiles[0];
             let is_active = st.lighting_enabled && st.active_profile_name.as_deref() == Some(name.as_str());
-            let cw = area.w.min(640.0);
-            let card = RectF::new(area.x + (area.w - cw) * 0.5, sy + 56.0, cw, 206.0);
+            let cw = area.w.min(600.0);
+            let card = RectF::new(area.x + (area.w - cw) * 0.5, sy + 72.0, cw, 136.0);
             let hov = self.hover_id == Some(HitId::ProfileCard(0));
             let bd = if is_active { rgba(96, 165, 250, 0.45) } else if hov { c4(GLASS_BORDER_HOV) } else { c4(GLASS_BORDER) };
-            self.fill_card(rt, br, card, 16.0, if hov { c4(GLASS_CARD_HOV) } else { c4(GLASS_CARD) }, bd);
-            self.draw_text(rt, br, name, &self.fonts.h1, RectF::new(card.x + 28.0, card.y + 24.0, card.w - 130.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-            let pill = RectF::new(card.x + 28.0, card.y + 66.0, 74.0, 22.0);
-            self.fill_rr(rt, br, pill, 11.0, if is_active { rgba(52, 211, 153, 0.22) } else { rgba(255, 255, 255, 0.08) });
+            self.fill_card(rt, br, card, 14.0, if hov { c4(GLASS_CARD_HOV) } else { c4(GLASS_CARD) }, bd);
+            self.hit_boxes.push(HitBox { rect: card, id: HitId::ProfileCard(0) });
+
+            self.draw_text(rt, br, name, &self.fonts.h1, RectF::new(card.x + 26.0, card.y + 20.0, card.w - 200.0, 34.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+            let pill = RectF::new(card.x + 26.0, card.y + 60.0, 70.0, 20.0);
+            self.fill_rr(rt, br, pill, 10.0, if is_active { rgba(52, 211, 153, 0.22) } else { rgba(255, 255, 255, 0.08) });
             self.draw_text(rt, br, if is_active { "Active" } else { "Inactive" }, &self.fonts.small_semi, pill, if is_active { rgba(167, 243, 208, 1.0) } else { c4(TEXT_SUB) }, DWRITE_TEXT_ALIGNMENT_CENTER);
-            self.draw_text(rt, br, &format!("{} zone(s)", zones.len()), &self.fonts.small, RectF::new(pill.x + pill.w + 12.0, card.y + 66.0, 140.0, 22.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+            self.draw_text(rt, br, &format!("{} zone(s)  •  Click to configure", zones.len()), &self.fonts.small, RectF::new(pill.x + pill.w + 10.0, card.y + 60.0, 240.0, 20.0), c4(TEXT_MUTED), DWRITE_TEXT_ALIGNMENT_LEADING);
+
+            self.draw_glass_button(rt, br, RectF::new(card.x + card.w - 154.0, card.y + 25.0, 74.0, 26.0), "Copy", 0, HitId::ProfileDupBtn(0));
+            self.draw_toggle(rt, br, card.x + card.w - 68.0, card.y + 27.0, is_active, HitId::ProfileToggle(0));
 
             let cols = self.engine.profile_preview_colors(name);
-            let bar = RectF::new(card.x + 28.0, card.y + 108.0, card.w - 56.0, 14.0);
+            let bar = RectF::new(card.x + 26.0, card.y + 98.0, card.w - 52.0, 14.0);
             self.fill_rr(rt, br, bar, 7.0, c4(RECESSED_BG));
             let sw = bar.w / cols.len().max(1) as f32;
             for (k, &col) in cols.iter().enumerate() {
                 self.fill_rr(rt, br, RectF::new(bar.x + k as f32 * sw + 2.0, bar.y + 2.0, (sw - 4.0).max(6.0), 10.0), 5.0, rgb(col));
             }
-            self.draw_glass_button(rt, br, RectF::new(card.x + 28.0, card.y + 148.0, 134.0, 34.0), "Configure", 1, HitId::ProfileCard(0));
-            self.draw_glass_button(rt, br, RectF::new(card.x + 172.0, card.y + 148.0, 108.0, 34.0), "Duplicate", 0, HitId::ProfileDupBtn(0));
-            self.draw_toggle(rt, br, card.x + card.w - 72.0, card.y + 34.0, is_active, HitId::ProfileToggle(0));
             unsafe { rt.PopAxisAlignedClip(); }
             return;
         }
 
-        let gap = 16.0;
+        let gap = 14.0;
         let cw = (area.w - gap) * 0.5;
-        let ch = 152.0;
+        let ch = 104.0;
         for (i, name) in profiles.iter().enumerate() {
             let rx = area.x + (i % 2) as f32 * (cw + gap);
             let ry = sy + (i / 2) as f32 * (ch + gap);
@@ -1272,22 +1274,24 @@ impl AppState {
             let hov = self.hover_id == Some(HitId::ProfileCard(i));
             let bd = if is_active { rgba(96, 165, 250, 0.45) } else if hov { c4(GLASS_BORDER_HOV) } else { c4(GLASS_BORDER) };
             self.fill_card(rt, br, card, 14.0, if hov { c4(GLASS_CARD_HOV) } else { c4(GLASS_CARD) }, bd);
-            self.draw_text(rt, br, name, &self.fonts.h2, RectF::new(card.x + 20.0, card.y + 16.0, card.w - 100.0, 26.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-            let pill = RectF::new(card.x + 20.0, card.y + 46.0, 68.0, 20.0);
-            self.fill_rr(rt, br, pill, 10.0, if is_active { rgba(52, 211, 153, 0.22) } else { rgba(255, 255, 255, 0.08) });
+            self.hit_boxes.push(HitBox { rect: card, id: HitId::ProfileCard(i) });
+
+            self.draw_text(rt, br, name, &self.fonts.h2, RectF::new(card.x + 20.0, card.y + 14.0, card.w - 208.0, 26.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+            let pill = RectF::new(card.x + 20.0, card.y + 44.0, 64.0, 18.0);
+            self.fill_rr(rt, br, pill, 9.0, if is_active { rgba(52, 211, 153, 0.22) } else { rgba(255, 255, 255, 0.08) });
             self.draw_text(rt, br, if is_active { "Active" } else { "Inactive" }, &self.fonts.small_semi, pill, if is_active { rgba(167, 243, 208, 1.0) } else { c4(TEXT_SUB) }, DWRITE_TEXT_ALIGNMENT_CENTER);
 
+            self.draw_glass_button(rt, br, RectF::new(card.x + card.w - 178.0, card.y + 16.0, 52.0, 24.0), "Copy", 0, HitId::ProfileDupBtn(i));
+            self.draw_glass_button(rt, br, RectF::new(card.x + card.w - 120.0, card.y + 16.0, 54.0, 24.0), "Del", 2, HitId::ProfileDelBtn(i));
+            self.draw_toggle(rt, br, card.x + card.w - 58.0, card.y + 17.0, is_active, HitId::ProfileToggle(i));
+
             let cols = self.engine.profile_preview_colors(name);
-            let bar = RectF::new(card.x + 20.0, card.y + 78.0, card.w - 40.0, 12.0);
+            let bar = RectF::new(card.x + 20.0, card.y + 74.0, card.w - 40.0, 12.0);
             self.fill_rr(rt, br, bar, 6.0, c4(RECESSED_BG));
             let sw = bar.w / cols.len().max(1) as f32;
             for (k, &col) in cols.iter().enumerate() {
                 self.fill_rr(rt, br, RectF::new(bar.x + k as f32 * sw + 1.5, bar.y + 2.0, (sw - 3.0).max(4.0), 8.0), 4.0, rgb(col));
             }
-            self.draw_glass_button(rt, br, RectF::new(card.x + 20.0, card.y + 106.0, 96.0, 30.0), "Open", 1, HitId::ProfileCard(i));
-            self.draw_glass_button(rt, br, RectF::new(card.x + 124.0, card.y + 106.0, 92.0, 30.0), "Duplicate", 0, HitId::ProfileDupBtn(i));
-            self.draw_glass_button(rt, br, RectF::new(card.x + 224.0, card.y + 106.0, 76.0, 30.0), "Delete", 2, HitId::ProfileDelBtn(i));
-            self.draw_toggle(rt, br, card.x + card.w - 60.0, card.y + 20.0, is_active, HitId::ProfileToggle(i));
         }
 
         let rows = profiles.len().div_ceil(2);

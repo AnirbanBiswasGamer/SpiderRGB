@@ -257,6 +257,7 @@ enum HitId {
     // Profiles Home & New Profile Modal
     BackToProfiles,
     NewProfileBtn,
+    RenameActiveProfileBtn,
     ProfileCard(usize),
     ProfileToggle(usize),
     ProfileDupBtn(usize),
@@ -370,6 +371,7 @@ pub struct AppState {
     in_profile: bool,
     profile_list_names: Vec<String>,
     new_profile_modal: Option<String>,
+    renaming_profile: Option<String>,
     selected_zone: Option<String>,
     editing_zone: bool,
     last_active_mode: HashMap<String, EffectType>,
@@ -545,6 +547,7 @@ impl AppState {
             in_profile: false,
             profile_list_names: Vec::new(),
             new_profile_modal: None,
+            renaming_profile: None,
             selected_zone: first_zone,
             editing_zone: false,
             last_active_mode: HashMap::new(),
@@ -1303,6 +1306,7 @@ impl AppState {
 
     fn render_new_profile_overlay(&mut self, rt: &ID2D1RenderTarget, br: &ID2D1SolidColorBrush) {
         let Some(name) = self.new_profile_modal.clone() else { return };
+        let is_rename = self.renaming_profile.is_some();
         let full = RectF::new(0.0, 0.0, self.client_w, self.client_h);
         self.fill_rr(rt, br, full, 0.0, rgba(0, 0, 0, 0.65));
         self.hit_boxes.push(HitBox { rect: full, id: HitId::NewProfBackdrop });
@@ -1310,7 +1314,7 @@ impl AppState {
         let mx = (self.client_w - mw) * 0.5;
         let my = (self.client_h - mh) * 0.5;
         self.fill_card(rt, br, RectF::new(mx, my, mw, mh), 16.0, c4(PANEL_DARK), rgba(255, 255, 255, 0.14));
-        self.draw_text(rt, br, "New profile", &self.fonts.h2, RectF::new(mx + 24.0, my + 18.0, mw - 48.0, 26.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, if is_rename { "Rename profile" } else { "New profile" }, &self.fonts.h2, RectF::new(mx + 24.0, my + 18.0, mw - 48.0, 26.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
         self.draw_text(rt, br, "Profile name", &self.fonts.small_semi, RectF::new(mx + 24.0, my + 58.0, mw - 48.0, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
         let tb = RectF::new(mx + 24.0, my + 80.0, mw - 48.0, 38.0);
         let tf = self.focused_field == Some(TextFieldKind::NewProfileName);
@@ -1319,7 +1323,7 @@ impl AppState {
         self.draw_text(rt, br, &txt, &self.fonts.body, RectF::new(tb.x + 12.0, tb.y, tb.w - 24.0, tb.h), fg, DWRITE_TEXT_ALIGNMENT_LEADING);
         self.hit_boxes.push(HitBox { rect: tb, id: HitId::NewProfNameBox });
         self.draw_glass_button(rt, br, RectF::new(mx + mw - 224.0, my + mh - 50.0, 92.0, 34.0), "Cancel", 0, HitId::NewProfCancelBtn);
-        self.draw_glass_button(rt, br, RectF::new(mx + mw - 122.0, my + mh - 50.0, 98.0, 34.0), "Create", 1, HitId::NewProfCreateBtn);
+        self.draw_glass_button(rt, br, RectF::new(mx + mw - 122.0, my + mh - 50.0, 98.0, 34.0), if is_rename { "Save" } else { "Create" }, 1, HitId::NewProfCreateBtn);
     }
 
     // --- Page: Devices (Inside a Profile: Master + slim bar + zones + controller details) ---
@@ -1357,15 +1361,29 @@ impl AppState {
             return;
         }
 
-        let back = RectF::new(area.x, area.y, 150.0, 22.0);
+        // Crisp pill back button aligned with profile title + Rename button
+        let back_r = RectF::new(area.x, area.y + 8.0, 38.0, 38.0);
         let bhov = self.hover_id == Some(HitId::BackToProfiles);
-        self.draw_text(rt, br, "‹  Back to profiles", &self.fonts.body_semi, back, if bhov { c4(TEXT_PRIMARY) } else { c4(TEXT_SUB) }, DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.hit_boxes.push(HitBox { rect: back, id: HitId::BackToProfiles });
+        self.fill_card(rt, br, back_r, 10.0, if bhov { rgba(255, 255, 255, 0.14) } else { rgba(255, 255, 255, 0.06) }, rgba(255, 255, 255, if bhov { 0.24 } else { 0.12 }));
+        unsafe {
+            br.SetColor(&c4(TEXT_PRIMARY));
+            let (cx, cy) = (back_r.x + 19.0, back_r.y + 19.0);
+            rt.DrawLine(D2D_POINT_2F { X: cx + 3.0, Y: cy - 6.0 }, D2D_POINT_2F { X: cx - 3.5, Y: cy }, br, 2.0, self.round_stroke.as_ref());
+            rt.DrawLine(D2D_POINT_2F { X: cx - 3.5, Y: cy }, D2D_POINT_2F { X: cx + 3.0, Y: cy + 6.0 }, br, 2.0, self.round_stroke.as_ref());
+        }
+        self.hit_boxes.push(HitBox { rect: back_r, id: HitId::BackToProfiles });
 
         let sys = self.engine.sys_info();
         let prof_title = st.active_profile_name.clone().unwrap_or_else(|| "Devices".into());
         let sub = format!("{}  •  {}", sys.motherboard_name, sys.gpu_name);
-        let y0 = self.draw_page_header(rt, br, RectF::new(area.x, area.y + 24.0, area.w, area.h - 24.0), &prof_title, &sub, true);
+        self.draw_text(rt, br, &prof_title, &self.fonts.h1, RectF::new(area.x + 52.0, area.y, area.w - 360.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, &sub, &self.fonts.body, RectF::new(area.x + 52.0, area.y + 36.0, area.w - 360.0, 22.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        if st.active_profile_name.is_some() {
+            self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 292.0, area.y + 10.0, 88.0, 32.0), "Rename", 0, HitId::RenameActiveProfileBtn);
+        }
+        self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 196.0, area.y + 10.0, 108.0, 32.0), "Discover", 0, HitId::StartDiscoveryBtn);
+        self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 80.0, area.y + 10.0, 80.0, 32.0), "All off", 2, HitId::HeaderAllOff);
+        let y0 = area.y + 72.0;
 
         let clip_r = RectF::new(area.x - 4.0, y0 - 2.0, area.w + 8.0, area.y + area.h - y0 + 16.0);
         unsafe { rt.PushAxisAlignedClip(&clip_r.r(), windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); }
@@ -1591,26 +1609,32 @@ impl AppState {
         let Some(z) = zones.iter().find(|x| x.id == sel_id) else { return };
         let cfg = st.components.get(&sel_id).cloned().unwrap_or_default();
 
-        // Fixed Back + Title header
-        let back = RectF::new(area.x, area.y, 130.0, 24.0);
+        // Fixed pill Back button + Title header
+        let back_r = RectF::new(area.x, area.y + 8.0, 38.0, 38.0);
         let bhov = self.hover_id == Some(HitId::BackToDevices);
-        self.draw_text(rt, br, "‹  Back to devices", &self.fonts.body_semi, back, if bhov { c4(TEXT_PRIMARY) } else { c4(TEXT_SUB) }, DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.hit_boxes.push(HitBox { rect: back, id: HitId::BackToDevices });
+        self.fill_card(rt, br, back_r, 10.0, if bhov { rgba(255, 255, 255, 0.14) } else { rgba(255, 255, 255, 0.06) }, rgba(255, 255, 255, if bhov { 0.24 } else { 0.12 }));
+        unsafe {
+            br.SetColor(&c4(TEXT_PRIMARY));
+            let (cx, cy) = (back_r.x + 19.0, back_r.y + 19.0);
+            rt.DrawLine(D2D_POINT_2F { X: cx + 3.0, Y: cy - 6.0 }, D2D_POINT_2F { X: cx - 3.5, Y: cy }, br, 2.0, self.round_stroke.as_ref());
+            rt.DrawLine(D2D_POINT_2F { X: cx - 3.5, Y: cy }, D2D_POINT_2F { X: cx + 3.0, Y: cy + 6.0 }, br, 2.0, self.round_stroke.as_ref());
+        }
+        self.hit_boxes.push(HitBox { rect: back_r, id: HitId::BackToDevices });
 
-        self.draw_text(rt, br, &z.name, &self.fonts.h1, RectF::new(area.x, area.y + 26.0, area.w - 450.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, &z.subtitle, &self.fonts.body, RectF::new(area.x, area.y + 62.0, area.w - 450.0, 20.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, &z.name, &self.fonts.h1, RectF::new(area.x + 52.0, area.y, area.w - 502.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, &z.subtitle, &self.fonts.body, RectF::new(area.x + 52.0, area.y + 36.0, area.w - 502.0, 20.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
 
         if z.is_passive_header {
-            self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 436.0, area.y + 34.0, 108.0, 32.0), "Setup header", 0, HitId::SetupSelectedZoneBtn);
+            self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 436.0, area.y + 11.0, 108.0, 32.0), "Setup header", 0, HitId::SetupSelectedZoneBtn);
         }
         if self.engine.can_undo() {
-            self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 320.0, area.y + 34.0, 68.0, 32.0), "Undo", 0, HitId::UndoBtn);
+            self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 320.0, area.y + 11.0, 68.0, 32.0), "Undo", 0, HitId::UndoBtn);
         }
-        self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 244.0, area.y + 34.0, 96.0, 32.0), "Reset zone", 2, HitId::ZoneResetBtn);
-        self.draw_toggle(rt, br, area.x + area.w - 140.0, area.y + 39.0, cfg.mode != EffectType::Off, HitId::ZonePowerToggle);
-        self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 86.0, area.y + 34.0, 86.0, 32.0), "Copy all", 1, HitId::CopyToAllBtn);
+        self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 244.0, area.y + 11.0, 96.0, 32.0), "Reset zone", 2, HitId::ZoneResetBtn);
+        self.draw_toggle(rt, br, area.x + area.w - 140.0, area.y + 16.0, cfg.mode != EffectType::Off, HitId::ZonePowerToggle);
+        self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 86.0, area.y + 11.0, 86.0, 32.0), "Copy all", 1, HitId::CopyToAllBtn);
 
-        let y0 = area.y + 92.0;
+        let y0 = area.y + 72.0;
         let clip_r = RectF::new(area.x - 4.0, y0 - 2.0, area.w + 8.0, area.y + area.h - y0 + 16.0);
         unsafe { rt.PushAxisAlignedClip(&clip_r.r(), windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); }
         let sy = y0 - self.scroll_y;
@@ -2360,18 +2384,39 @@ impl AppState {
             }
             HitId::BackToProfiles => { self.in_profile = false; self.editing_zone = false; self.scroll_y = 0.0; }
             HitId::NewProfileBtn => {
+                self.renaming_profile = None;
                 self.new_profile_modal = Some(String::new());
                 self.focused_field = Some(TextFieldKind::NewProfileName);
             }
-            HitId::NewProfCancelBtn | HitId::NewProfBackdrop => { self.new_profile_modal = None; self.focused_field = None; }
+            HitId::RenameActiveProfileBtn => {
+                if let Some(cur) = self.engine.snapshot_state().active_profile_name {
+                    self.renaming_profile = Some(cur.clone());
+                    self.new_profile_modal = Some(cur);
+                    self.focused_field = Some(TextFieldKind::NewProfileName);
+                }
+            }
+            HitId::NewProfCancelBtn | HitId::NewProfBackdrop => {
+                self.new_profile_modal = None;
+                self.renaming_profile = None;
+                self.focused_field = None;
+            }
             HitId::NewProfCreateBtn => {
                 let raw = self.new_profile_modal.take().unwrap_or_default();
-                let created = self.engine.create_profile(&raw);
+                if let Some(old) = self.renaming_profile.take() {
+                    let trimmed = raw.trim().to_string();
+                    if self.engine.rename_custom_preset(&old, &trimmed) {
+                        self.engine.set_notice(format!("Renamed profile to \"{trimmed}\"."), true);
+                    } else {
+                        self.engine.set_notice("Name is empty, built-in, or already used.", false);
+                    }
+                } else {
+                    let created = self.engine.create_profile(&raw);
+                    self.in_profile = true;
+                    self.editing_zone = false;
+                    self.scroll_y = 0.0;
+                    self.engine.set_notice(format!("Created profile \"{created}\"."), true);
+                }
                 self.focused_field = None;
-                self.in_profile = true;
-                self.editing_zone = false;
-                self.scroll_y = 0.0;
-                self.engine.set_notice(format!("Created profile \"{created}\"."), true);
             }
             HitId::ProfileCard(i) => {
                 if let Some(name) = self.profile_list_names.get(i).cloned() {
@@ -3003,11 +3048,16 @@ pub unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
                     if ch == 8 { buf.pop(); }
                     else if ch == 13 && field == TextFieldKind::NewProfileName {
                         let raw = app.new_profile_modal.take().unwrap_or_default();
-                        let _ = app.engine.create_profile(&raw);
+                        if let Some(old) = app.renaming_profile.take() {
+                            let trimmed = raw.trim().to_string();
+                            let _ = app.engine.rename_custom_preset(&old, &trimmed);
+                        } else {
+                            let _ = app.engine.create_profile(&raw);
+                            app.in_profile = true;
+                            app.editing_zone = false;
+                            app.scroll_y = 0.0;
+                        }
                         app.focused_field = None;
-                        app.in_profile = true;
-                        app.editing_zone = false;
-                        app.scroll_y = 0.0;
                     } else if ch == 13 && field == TextFieldKind::PresetName {
                         let n = buf.trim().to_string();
                         if !n.is_empty() { app.engine.save_custom_preset(&n); app.selected_preset = n; buf.clear(); app.focused_field = None; }
@@ -3026,7 +3076,7 @@ pub unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
                 app.invalidate();
             } else if wparam.0 == 0x1B {
                 if app.dropdown.is_some() { app.dropdown = None; }
-                else if app.new_profile_modal.is_some() { app.new_profile_modal = None; app.focused_field = None; }
+                else if app.new_profile_modal.is_some() { app.new_profile_modal = None; app.renaming_profile = None; app.focused_field = None; }
                 else if app.wizard.is_some() { app.close_wizard(); }
                 else if app.discovery.is_some() { app.discovery = None; }
                 else if !app.search_query.is_empty() && app.focused_field == Some(TextFieldKind::SidebarSearch) { app.search_query.clear(); }

@@ -918,11 +918,17 @@ impl RgbEngine {
             return false;
         }
         let mut c = self.core.0.lock().unwrap();
+        if trimmed == old_name {
+            return true;
+        }
         if c.state.custom_presets.contains_key(trimmed) {
             return false;
         }
         let Some(data) = c.state.custom_presets.remove(old_name) else { return false };
         c.state.custom_presets.insert(trimmed.to_string(), data);
+        if c.state.active_profile_name.as_deref() == Some(old_name) {
+            c.state.active_profile_name = Some(trimmed.to_string());
+        }
         c.save_snapshot(&self.state_path);
         true
     }

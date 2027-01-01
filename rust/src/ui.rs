@@ -69,7 +69,7 @@ const LOGO_PNG: &[u8] = include_bytes!("../../Assets/SpiderRGB.png");
 const TIMER_TICK_ID: usize = 1;
 const TIMER_HOTPLUG_ID: usize = 2;
 const WM_PRINTCLIENT: u32 = 0x0318;
-const SIDEBAR_W: f32 = 252.0;
+const TOPBAR_H: f32 = 52.0;
 
 // Sleek obsidian dark-mode palette
 const GLASS_CARD: (u8, u8, u8, f32) = (255, 255, 255, 0.042);
@@ -154,7 +154,6 @@ enum HitId {
     CapMin,
     CapMax,
     CapClose,
-    SidebarSearchBox,
     Nav(Page),
     HeaderRescan,
     HeaderAllOff,
@@ -329,8 +328,6 @@ struct Fonts {
     h1: IDWriteTextFormat,
     h2: IDWriteTextFormat,
     card_title: IDWriteTextFormat,
-    nav: IDWriteTextFormat,
-    nav_semi: IDWriteTextFormat,
     section: IDWriteTextFormat,
     body: IDWriteTextFormat,
     body_semi: IDWriteTextFormat,
@@ -474,8 +471,6 @@ impl AppState {
             h1: make_font(&dw_factory, "Segoe UI", 27.0, DWRITE_FONT_WEIGHT_BOLD, false),
             h2: make_font(&dw_factory, "Segoe UI", 16.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, false),
             card_title: make_font(&dw_factory, "Segoe UI", 14.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, false),
-            nav: make_font(&dw_factory, "Segoe UI", 13.2, DWRITE_FONT_WEIGHT_NORMAL, false),
-            nav_semi: make_font(&dw_factory, "Segoe UI", 13.2, DWRITE_FONT_WEIGHT_SEMI_BOLD, false),
             section: make_font(&dw_factory, "Segoe UI", 11.2, DWRITE_FONT_WEIGHT_SEMI_BOLD, false),
             body: make_font(&dw_factory, "Segoe UI", 12.8, DWRITE_FONT_WEIGHT_NORMAL, false),
             body_semi: make_font(&dw_factory, "Segoe UI", 12.5, DWRITE_FONT_WEIGHT_SEMI_BOLD, false),
@@ -1056,26 +1051,93 @@ impl AppState {
         unsafe { rt.BeginDraw(); }
         self.draw_atmospheric_bg(&rt, w, h);
 
-        // Seamless deep dark sidebar rail
-        self.fill_rr(&rt, &br, RectF::new(0.0, 0.0, SIDEBAR_W, h), 0.0, rgba(7, 9, 13, 0.72));
+        let is_welcome = self.page == Page::Devices
+            && !self.editing_zone
+            && (!st.has_configured_controllers || zones.is_empty());
+
+        // Minimalist slim top bar (no heavy sidebar!)
+        self.fill_rr(&rt, &br, RectF::new(0.0, 0.0, w, TOPBAR_H), 0.0, rgba(7, 9, 13, 0.68));
         unsafe {
             br.SetColor(&rgba(255, 255, 255, 0.065));
-            rt.DrawLine(D2D_POINT_2F { X: SIDEBAR_W, Y: 0.0 }, D2D_POINT_2F { X: SIDEBAR_W, Y: h }, &br, 1.0, None);
+            rt.DrawLine(D2D_POINT_2F { X: 0.0, Y: TOPBAR_H }, D2D_POINT_2F { X: w, Y: TOPBAR_H }, &br, 1.0, None);
         }
 
-        self.render_sidebar(&rt, &br, &st, uncfg.len(), &prog, &tel);
+        // Top-left brand mark
+        let brand_r = RectF::new(18.0, 10.0, 146.0, 32.0);
+        if let Some(bmp) = &self.logo_bmp {
+            unsafe { rt.DrawBitmap(bmp, Some(&RectF::new(20.0, 12.0, 28.0, 28.0).r()), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None); }
+        }
+        self.draw_text(&rt, &br, "SpiderRGB", &self.fonts.brand, RectF::new(56.0, 10.0, 108.0, 32.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.hit_boxes.push(HitBox { rect: brand_r, id: HitId::Nav(Page::Devices) });
 
-        // Floating frameless caption buttons (- □ ×) directly on backdrop
+        // Center inline pill tabs (hidden on the pure empty welcome screen)
+        if !is_welcome {
+            let tabs: &[(Page, &str, f32)] = &[
+                (Page::Devices, "Devices", 92.0),
+                (Page::Themes, "Themes", 90.0),
+                (Page::Automation, "Automation", if prog.is_active && st.auto_case_progress_overlay && st.progress_zone_id.is_some() { 134.0 } else { 112.0 }),
+            ];
+            let total_w: f32 = tabs.iter().map(|t| t.2).sum::<f32>() + (tabs.len() - 1) as f32 * 4.0;
+            let mut tx = (w - total_w) * 0.5;
+            self.fill_card(&rt, &br, RectF::new(tx - 4.0, 9.0, total_w + 8.0, 34.0), 17.0, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.08));
+            for &(pg, lbl, tw) in tabs {
+                let tr = RectF::new(tx, 12.0, tw, 28.0);
+                let active = self.page == pg;
+                let hov = self.hover_id == Some(HitId::Nav(pg));
+                if active {
+                    self.fill_card(&rt, &br, tr, 14.0, rgba(56, 139, 253, 0.22), rgba(96, 165, 250, 0.42));
+                } else if hov {
+                    self.fill_rr(&rt, &br, tr, 14.0, rgba(255, 255, 255, 0.07));
+                }
+                let lfg = if active { c4(TEXT_PRIMARY) } else { rgba(206, 216, 232, 0.86) };
+                if pg == Page::Automation && prog.is_active && st.auto_case_progress_overlay && st.progress_zone_id.is_some() {
+                    self.draw_text(&rt, &br, &format!("{lbl} {:.0}%", prog.percent), if active { &self.fonts.small_semi } else { &self.fonts.small }, tr, lfg, DWRITE_TEXT_ALIGNMENT_CENTER);
+                } else if pg == Page::Devices && uncfg.len() > 0 {
+                    self.draw_text(&rt, &br, &format!("{lbl} ({})", uncfg.len()), if active { &self.fonts.small_semi } else { &self.fonts.small }, tr, lfg, DWRITE_TEXT_ALIGNMENT_CENTER);
+                } else {
+                    self.draw_text(&rt, &br, lbl, if active { &self.fonts.small_semi } else { &self.fonts.small }, tr, lfg, DWRITE_TEXT_ALIGNMENT_CENTER);
+                }
+                self.hit_boxes.push(HitBox { rect: tr, id: HitId::Nav(pg) });
+                tx += tw + 4.0;
+            }
+        }
+
+        // Top-right Settings button + subtle Diagnostics button (always reachable)
+        let diag_r = RectF::new(w - 284.0, 11.0, 34.0, 30.0);
+        let d_act = self.page == Page::Diagnostics;
+        let d_hov = self.hover_id == Some(HitId::Nav(Page::Diagnostics));
+        if d_act || d_hov {
+            self.fill_card(&rt, &br, diag_r, 8.0, if d_act { rgba(245, 190, 72, 0.20) } else { rgba(255, 255, 255, 0.09) }, if d_act { rgba(245, 190, 72, 0.42) } else { rgba(255, 255, 255, 0.16) });
+        }
+        self.draw_glyph(&rt, &br, IconGlyph::Gauge, diag_r.x + 17.0, diag_r.y + 15.0, 15.0, rgba(245, 190, 72, if d_act { 1.0 } else { 0.88 }));
+        self.hit_boxes.push(HitBox { rect: diag_r, id: HitId::Nav(Page::Diagnostics) });
+
+        let set_r = RectF::new(w - 242.0, 11.0, 96.0, 30.0);
+        let s_act = self.page == Page::Settings;
+        let s_hov = self.hover_id == Some(HitId::Nav(Page::Settings));
+        self.fill_card(
+            &rt,
+            &br,
+            set_r,
+            8.0,
+            if s_act { rgba(56, 139, 253, 0.22) } else if s_hov { rgba(255, 255, 255, 0.11) } else { rgba(255, 255, 255, 0.055) },
+            if s_act { rgba(96, 165, 250, 0.45) } else { rgba(255, 255, 255, if s_hov { 0.22 } else { 0.11 }) },
+        );
+        self.draw_glyph(&rt, &br, IconGlyph::Gear, set_r.x + 17.0, set_r.y + 15.0, 14.0, rgba(214, 224, 238, 0.94));
+        self.draw_text(&rt, &br, "Settings", &self.fonts.small_semi, RectF::new(set_r.x + 30.0, set_r.y, set_r.w - 38.0, set_r.h), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_CENTER);
+        self.hit_boxes.push(HitBox { rect: set_r, id: HitId::Nav(Page::Settings) });
+
+        // Floating frameless caption buttons (- □ ×) directly on top bar
         let zoomed = unsafe { IsZoomed(self.hwnd) }.as_bool();
         for (bx, id, kind) in [(w - 134.0, HitId::CapMin, 0), (w - 90.0, HitId::CapMax, 1), (w - 46.0, HitId::CapClose, 2)] {
-            let r = RectF::new(bx, 6.0, 40.0, 30.0);
+            let r = RectF::new(bx, 11.0, 40.0, 30.0);
             let hov = self.hover_id == Some(id);
             if hov {
                 self.fill_rr(&rt, &br, r, 6.0, if kind == 2 { rgba(210, 48, 72, 0.85) } else { rgba(255, 255, 255, 0.12) });
             }
             let fg = rgba(242, 246, 252, if hov { 1.0 } else { 0.82 });
             let cx = bx + 20.0;
-            let cy = 21.0;
+            let cy = 26.0;
             unsafe {
                 br.SetColor(&fg);
                 match kind {
@@ -1094,8 +1156,8 @@ impl AppState {
             self.hit_boxes.push(HitBox { rect: r, id });
         }
 
-        // Main content area (generous padding, zero outer border clutter!)
-        let area = RectF::new(SIDEBAR_W + 40.0, 40.0, (w - SIDEBAR_W - 80.0).max(400.0), (h - 68.0).max(300.0));
+        // Full-width content canvas
+        let area = RectF::new(40.0, TOPBAR_H + 24.0, (w - 80.0).max(400.0), (h - TOPBAR_H - 44.0).max(300.0));
 
         match self.page {
             Page::Devices => {
@@ -1116,84 +1178,6 @@ impl AppState {
         self.render_dropdown_overlay(&rt, &br);
 
         unsafe { rt.EndDraw(None, None).is_ok() }
-    }
-
-    fn render_sidebar(
-        &mut self,
-        rt: &ID2D1RenderTarget,
-        br: &ID2D1SolidColorBrush,
-        st: &StateFileModel,
-        uncfg_count: usize,
-        prog: &crate::progress::ProgressSnapshot,
-        tel: &crate::system_monitor::SystemTelemetrySnapshot,
-    ) {
-        // Brand card (full sidebar width)
-        let brand = RectF::new(16.0, 16.0, SIDEBAR_W - 32.0, 56.0);
-        self.fill_card(rt, br, brand, 14.0, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.09));
-        if let Some(bmp) = &self.logo_bmp {
-            unsafe { rt.DrawBitmap(bmp, Some(&RectF::new(26.0, 26.0, 36.0, 36.0).r()), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None); }
-        }
-        self.draw_text(rt, br, "SpiderRGB", &self.fonts.brand, RectF::new(72.0, 23.0, brand.w - 68.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, "RGB Studio", &self.fonts.small, RectF::new(72.0, 42.0, brand.w - 68.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
-
-        // Search input box
-        let sbox = RectF::new(16.0, 86.0, SIDEBAR_W - 32.0, 34.0);
-        let sf = self.focused_field == Some(TextFieldKind::SidebarSearch);
-        self.fill_card(rt, br, sbox, 10.0, c4(RECESSED_BG), if sf { rgba(96, 165, 250, 0.65) } else { rgba(255, 255, 255, 0.09) });
-        unsafe {
-            br.SetColor(&c4(TEXT_MUTED));
-            rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: 31.0, Y: 102.0 }, radiusX: 5.0, radiusY: 5.0 }, br, 1.4, None);
-            rt.DrawLine(D2D_POINT_2F { X: 34.8, Y: 105.8 }, D2D_POINT_2F { X: 38.2, Y: 109.2 }, br, 1.4, self.round_stroke.as_ref());
-        }
-        let stxt = if self.search_query.is_empty() && !sf { "Search zones...".to_string() } else { format!("{}{}", self.search_query, if sf { "|" } else { "" }) };
-        let sfg = if self.search_query.is_empty() && !sf { c4(TEXT_MUTED) } else { c4(TEXT_PRIMARY) };
-        self.draw_text(rt, br, &stxt, &self.fonts.small, RectF::new(45.0, 86.0, 140.0, 34.0), sfg, DWRITE_TEXT_ALIGNMENT_LEADING);
-        if self.search_query.is_empty() && !sf {
-            self.draw_text(rt, br, "Ctrl+K", &self.fonts.small, RectF::new(178.0, 86.0, 48.0, 34.0), c4(TEXT_MUTED), DWRITE_TEXT_ALIGNMENT_TRAILING);
-        }
-        self.hit_boxes.push(HitBox { rect: sbox, id: HitId::SidebarSearchBox });
-
-        let mut ny = 144.0;
-        let nav_items: &[(Page, &str, IconGlyph, RgbColor)] = &[
-            (Page::Devices, "Devices", IconGlyph::Strip, RgbColor::new(72, 188, 245)),
-            (Page::Themes, "Themes & music", IconGlyph::Palette, RgbColor::new(192, 128, 255)),
-            (Page::Automation, "Automation", IconGlyph::Progress, RgbColor::new(62, 210, 145)),
-            (Page::Settings, "Settings", IconGlyph::Gear, RgbColor::new(150, 180, 224)),
-            (Page::Diagnostics, "Help & diagnostics", IconGlyph::Gauge, RgbColor::new(245, 190, 72)),
-        ];
-
-        for &(pg, lbl, glyph, ic) in nav_items {
-            let r = RectF::new(14.0, ny, SIDEBAR_W - 28.0, 40.0);
-            let active = self.page == pg;
-            let hov = self.hover_id == Some(HitId::Nav(pg));
-            if active {
-                self.fill_card(rt, br, r, 10.0, rgba(56, 139, 253, 0.18), rgba(96, 165, 250, 0.38));
-            } else if hov {
-                self.fill_rr(rt, br, r, 10.0, rgba(255, 255, 255, 0.055));
-            }
-            self.draw_glyph(rt, br, glyph, r.x + 20.0, r.y + 20.0, 16.0, rgb(ic));
-            let lfg = if active { c4(TEXT_PRIMARY) } else { rgba(214, 224, 238, 0.88) };
-            self.draw_text(rt, br, lbl, if active { &self.fonts.nav_semi } else { &self.fonts.nav }, RectF::new(r.x + 42.0, r.y, 136.0, r.h), lfg, DWRITE_TEXT_ALIGNMENT_LEADING);
-
-            match pg {
-                Page::Devices if uncfg_count > 0 => {
-                    let pr = RectF::new(r.x + r.w - 30.0, r.y + 10.0, 22.0, 20.0);
-                    self.fill_rr(rt, br, pr, 10.0, rgba(245, 190, 72, 0.24));
-                    self.draw_text(rt, br, &uncfg_count.to_string(), &self.fonts.small_semi, pr, rgba(254, 243, 199, 1.0), DWRITE_TEXT_ALIGNMENT_CENTER);
-                }
-                Page::Automation if prog.is_active && st.auto_case_progress_overlay && st.progress_zone_id.is_some() => {
-                    let pr = RectF::new(r.x + r.w - 48.0, r.y + 10.0, 40.0, 20.0);
-                    self.fill_rr(rt, br, pr, 10.0, rgba(56, 189, 248, 0.22));
-                    self.draw_text(rt, br, &format!("{:.0}%", prog.percent), &self.fonts.small_semi, pr, rgba(186, 230, 253, 1.0), DWRITE_TEXT_ALIGNMENT_CENTER);
-                }
-                Page::Automation if st.telemetry_enabled && tel.has_gpu => {
-                    self.draw_text(rt, br, &format!("{}°", tel.gpu_temp_c), &self.fonts.small_semi, RectF::new(r.x + r.w - 38.0, r.y, 30.0, r.h), rgba(167, 243, 208, 1.0), DWRITE_TEXT_ALIGNMENT_TRAILING);
-                }
-                _ => {}
-            }
-            self.hit_boxes.push(HitBox { rect: r, id: HitId::Nav(pg) });
-            ny += 46.0;
-        }
     }
 
     fn draw_page_header(
@@ -2308,7 +2292,6 @@ impl AppState {
         let was_dd = self.dropdown.is_some();
         if !matches!(id, HitId::DropdownItem(_)) { self.dropdown = None; }
         self.focused_field = match id {
-            HitId::SidebarSearchBox => Some(TextFieldKind::SidebarSearch),
             HitId::PresetNameBox => Some(TextFieldKind::PresetName),
             HitId::WizNameBox => Some(TextFieldKind::WizardName),
             HitId::WizSearchBox => Some(TextFieldKind::WizardSearch),
@@ -2657,7 +2640,7 @@ impl AppState {
                 self.page = Page::Devices;
                 self.scroll_y = 0.0;
             }
-            HitId::SidebarSearchBox | HitId::PresetNameBox | HitId::WizNameBox | HitId::WizSearchBox => {}
+            HitId::PresetNameBox | HitId::WizNameBox | HitId::WizSearchBox => {}
         }
         self.engine.refresh_frames_now();
         self.update_tray_tooltip();
@@ -2733,10 +2716,10 @@ pub unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
                 if top { return LRESULT(HTTOP as isize); }
                 if bot { return LRESULT(HTBOTTOM as isize); }
             }
-            let cap_h = (40.0 * app.dpi / 96.0) as i32;
-            let btn_zone = (140.0 * app.dpi / 96.0) as i32;
-            let side_w = (SIDEBAR_W * app.dpi / 96.0) as i32;
-            if y < wr.top + cap_h && x > wr.left + side_w && x < wr.right - btn_zone {
+            let cap_h = (TOPBAR_H * app.dpi / 96.0) as i32;
+            let lx = app.px_to_dip(x - wr.left);
+            let ly = app.px_to_dip(y - wr.top);
+            if y < wr.top + cap_h && app.hit_test(lx, ly).is_none() {
                 return LRESULT(HTCAPTION as isize);
             }
             LRESULT(HTCLIENT as isize)

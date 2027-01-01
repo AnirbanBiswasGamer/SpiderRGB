@@ -40,7 +40,10 @@
         Run the tiny standalone <strong>SpiderRGB Probe</strong> tool, drop your sanitized <code>spiderrgb_probe.json</code> below, and open a pre-filled GitHub issue. No usernames, file paths, or serial numbers are ever collected.
       </p>
       <div class="hero-actions" style="justify-content:flex-start; margin-top:20px;">
-        <a class="btn btn-primary" href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases/tag/probe-v1.0.0" target="_blank" rel="noopener">↓ Download SpiderRGB-Probe.exe</a>
+        <a class="btn btn-primary" href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases/tag/probe-v1.0.0" target="_blank" rel="noopener">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          Download SpiderRGB-Probe.exe
+        </a>
         <a class="btn" href="#tutorial">How to probe tutorial</a>
       </div>
     </section>
@@ -214,9 +217,9 @@
 
     function statusBadge(st, compat) {
       const c = (compat || '').toLowerCase();
-      if (c === 'tested' || c === 'verified') return `<span class="pill pill-green">✓ ${esc(compat)}</span>`;
-      if (c === 'experimental') return `<span class="pill pill-amber">● Experimental</span>`;
-      if (st === 'ready') return `<span class="pill pill-green">✓ Ready</span>`;
+      if (c === 'tested' || c === 'verified') return `<span class="pill pill-green"><svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> ${esc(compat)}</span>`;
+      if (c === 'experimental') return `<span class="pill pill-amber"><svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg> Experimental</span>`;
+      if (st === 'ready') return `<span class="pill pill-green"><svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Ready</span>`;
       return `<span class="pill pill-red">${esc(compat || st || 'Unsupported')}</span>`;
     }
 

@@ -643,13 +643,44 @@ a {
   list-style: none;
 }
 
+.feat-icon svg {
+  width: 19px;
+  height: 19px;
+  display: block;
+}
+
+.ico {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.ico-sm {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+  display: inline-block;
+  vertical-align: middle;
+}
+
 .legend summary::before {
-  content: "▾ ";
-  color: var(--muted);
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-right: 1.8px solid var(--muted);
+  border-bottom: 1.8px solid var(--muted);
+  transform: rotate(45deg);
+  margin: 0 10px 2px 2px;
+  transition: transform 0.15s;
 }
 
 .legend:not([open]) summary::before {
-  content: "▸ ";
+  content: "";
+  transform: rotate(-45deg);
+  margin: 0 10px 1px 0;
 }
 
 .legend-grid {

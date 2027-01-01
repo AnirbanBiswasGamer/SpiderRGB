@@ -124,9 +124,9 @@
     }
 
     function driverBadge(key) {
-      if (key === 'tested') return `<span class="pill pill-green">✓ Tested</span>`;
-      if (key === 'bridge') return `<span class="pill pill-teal">⇄ Needs Bridge</span>`;
-      return `<span class="pill pill-amber">● Experimental</span>`;
+      if (key === 'tested') return `<span class="pill pill-green"><svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg> Tested</span>`;
+      if (key === 'bridge') return `<span class="pill pill-teal"><svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg> Needs Bridge</span>`;
+      return `<span class="pill pill-amber"><svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg> Experimental</span>`;
     }
 
     function populateBrandFilter() {
@@ -202,7 +202,7 @@
         cont.innerHTML = Object.entries(groups).map(([fam, items]) => `
           <details class="brand-group" open>
             <summary>
-              <span class="left">▾ ${esc(fam)} <span class="badge-cnt">${items.length}</span></span>
+              <span class="left"><svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg> ${esc(fam)} <span class="badge-cnt">${items.length}</span></span>
               <span class="right">${items[0].status === 'tested' ? 'Native tested' : 'Community testing'}</span>
             </summary>
             <div class="table-wrap">
@@ -253,7 +253,7 @@
         cont.innerHTML = Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0])).map(([bname, items]) => `
           <details class="brand-group" open>
             <summary>
-              <span class="left">▾ ${esc(bname)} <span class="badge-cnt">${items.length}</span></span>
+              <span class="left"><svg class="ico-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg> ${esc(bname)} <span class="badge-cnt">${items.length}</span></span>
               <span class="right">ARGB preset</span>
             </summary>
             <div class="table-wrap">

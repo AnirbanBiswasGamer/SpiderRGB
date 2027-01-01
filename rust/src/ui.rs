@@ -1005,117 +1005,187 @@ impl AppState {
         }
     }
 
+    /// Renders crisp Lucide-spec (24x24 viewBox, uniform rounded stroke) vector icons via Direct2D.
     fn draw_glyph(&self, rt: &ID2D1RenderTarget, br: &ID2D1SolidColorBrush, g: IconGlyph, cx: f32, cy: f32, sz: f32, col: D2D1_COLOR_F) {
-        let r = sz * 0.5;
+        let sc = sz / 24.0;
+        let ox = cx - sz * 0.5;
+        let oy = cy - sz * 0.5;
+        let sw = (sz * 2.0 / 24.0).clamp(1.25, 1.9);
+        let p = |x: f32, y: f32| D2D_POINT_2F { X: ox + x * sc, Y: oy + y * sc };
+        let rr = |x: f32, y: f32, w: f32, h: f32, rad: f32| RectF::new(ox + x * sc, oy + y * sc, w * sc, h * sc).rr(rad * sc);
+        let el = |x: f32, y: f32, rad: f32| D2D1_ELLIPSE { point: p(x, y), radiusX: rad * sc, radiusY: rad * sc };
+        let s = self.round_stroke.as_ref();
         unsafe {
             br.SetColor(&col);
-            let s = self.round_stroke.as_ref();
+            let ln = |x1: f32, y1: f32, x2: f32, y2: f32| {
+                rt.DrawLine(p(x1, y1), p(x2, y2), br, sw, s);
+            };
             match g {
+                // Lucide: rectangle-horizontal + LED dots
                 IconGlyph::Strip => {
-                    rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.9, cy - r * 0.5, r * 1.8, r).rr(2.5), br, 1.6, None);
-                    for k in -1..=1 {
-                        rt.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx + k as f32 * r * 0.48, Y: cy }, radiusX: r * 0.16, radiusY: r * 0.16 }, br);
+                    rt.DrawRoundedRectangle(&rr(2.0, 7.0, 20.0, 10.0, 2.5), br, sw, s);
+                    for x in [7.0, 12.0, 17.0] {
+                        rt.FillEllipse(&el(x, 12.0, 1.6), br);
                     }
                 }
+                // Lucide: fan / disc ring
                 IconGlyph::Ring => {
-                    rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy }, radiusX: r * 0.82, radiusY: r * 0.82 }, br, 1.9, None);
-                    rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy }, radiusX: r * 0.34, radiusY: r * 0.34 }, br, 1.5, None);
+                    rt.DrawEllipse(&el(12.0, 12.0, 9.5), br, sw, s);
+                    rt.DrawEllipse(&el(12.0, 12.0, 3.2), br, sw, s);
+                    for k in 0..4 {
+                        let a = k as f32 * PI * 0.5 + PI * 0.25;
+                        ln(12.0 + a.cos() * 3.5, 12.0 + a.sin() * 3.5, 12.0 + a.cos() * 8.2, 12.0 + a.sin() * 8.2);
+                    }
                 }
+                // Lucide: sparkles
                 IconGlyph::Spark | IconGlyph::Palette => {
-                    rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy }, radiusX: r * 0.82, radiusY: r * 0.82 }, br, 1.6, None);
-                    for (dx, dy) in [(-0.32, -0.25), (0.30, -0.28), (-0.18, 0.32)] {
-                        rt.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx + dx * r, Y: cy + dy * r }, radiusX: r * 0.16, radiusY: r * 0.16 }, br);
-                    }
+                    ln(12.0, 3.0, 12.0, 21.0);
+                    ln(3.0, 12.0, 21.0, 12.0);
+                    ln(12.0, 3.0, 9.5, 9.5);
+                    ln(12.0, 3.0, 14.5, 9.5);
+                    ln(12.0, 21.0, 9.5, 14.5);
+                    ln(12.0, 21.0, 14.5, 14.5);
+                    ln(3.0, 12.0, 9.5, 9.5);
+                    ln(3.0, 12.0, 9.5, 14.5);
+                    ln(21.0, 12.0, 14.5, 9.5);
+                    ln(21.0, 12.0, 14.5, 14.5);
                 }
+                // Lucide: music
                 IconGlyph::Music => {
-                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.35, Y: cy + r * 0.5 }, D2D_POINT_2F { X: cx - r * 0.35, Y: cy - r * 0.65 }, br, 1.6, s);
-                    rt.DrawLine(D2D_POINT_2F { X: cx + r * 0.55, Y: cy + r * 0.3 }, D2D_POINT_2F { X: cx + r * 0.55, Y: cy - r * 0.82 }, br, 1.6, s);
-                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.35, Y: cy - r * 0.65 }, D2D_POINT_2F { X: cx + r * 0.55, Y: cy - r * 0.82 }, br, 1.8, s);
-                    rt.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx - r * 0.52, Y: cy + r * 0.55 }, radiusX: r * 0.25, radiusY: r * 0.2 }, br);
-                    rt.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx + r * 0.38, Y: cy + r * 0.36 }, radiusX: r * 0.25, radiusY: r * 0.2 }, br);
+                    ln(9.0, 18.0, 9.0, 5.0);
+                    ln(9.0, 5.0, 21.0, 3.0);
+                    ln(21.0, 3.0, 21.0, 16.0);
+                    rt.DrawEllipse(&el(6.0, 18.0, 3.0), br, sw, s);
+                    rt.DrawEllipse(&el(18.0, 16.0, 3.0), br, sw, s);
                 }
+                // Lucide: sliders / progress bar
                 IconGlyph::Progress => {
-                    rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.9, cy - r * 0.42, r * 1.8, r * 0.84).rr(3.5), br, 1.6, None);
-                    rt.FillRoundedRectangle(&RectF::new(cx - r * 0.7, cy - r * 0.2, r * 0.95, r * 0.4).rr(2.0), br);
+                    rt.DrawRoundedRectangle(&rr(2.0, 8.0, 20.0, 8.0, 2.5), br, sw, s);
+                    rt.FillRoundedRectangle(&rr(5.0, 10.5, 9.0, 3.0, 1.5), br);
                 }
+                // Lucide: gauge
                 IconGlyph::Gauge => {
-                    rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy + r * 0.06 }, radiusX: r * 0.82, radiusY: r * 0.82 }, br, 1.6, None);
-                    rt.DrawLine(D2D_POINT_2F { X: cx, Y: cy + r * 0.14 }, D2D_POINT_2F { X: cx + r * 0.45, Y: cy - r * 0.35 }, br, 1.7, s);
-                    rt.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy + r * 0.14 }, radiusX: r * 0.18, radiusY: r * 0.18 }, br);
+                    rt.DrawEllipse(&el(12.0, 12.0, 9.5), br, sw, s);
+                    ln(12.0, 14.0, 16.5, 9.0);
+                    rt.FillEllipse(&el(12.0, 14.0, 1.6), br);
                 }
+                // Lucide: monitor
                 IconGlyph::Focus => {
-                    rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.85, cy - r * 0.65, r * 1.7, r * 1.15).rr(2.0), br, 1.6, None);
-                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.35, Y: cy + r * 0.78 }, D2D_POINT_2F { X: cx + r * 0.35, Y: cy + r * 0.78 }, br, 1.6, s);
+                    rt.DrawRoundedRectangle(&rr(2.0, 3.0, 20.0, 14.0, 2.0), br, sw, s);
+                    ln(8.0, 21.0, 16.0, 21.0);
+                    ln(12.0, 17.0, 12.0, 21.0);
                 }
+                // Lucide: usb
                 IconGlyph::Usb => {
-                    rt.DrawLine(D2D_POINT_2F { X: cx, Y: cy + r * 0.78 }, D2D_POINT_2F { X: cx, Y: cy - r * 0.65 }, br, 1.6, s);
-                    rt.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy + r * 0.72 }, radiusX: r * 0.2, radiusY: r * 0.2 }, br);
-                    rt.DrawLine(D2D_POINT_2F { X: cx, Y: cy + r * 0.2 }, D2D_POINT_2F { X: cx - r * 0.48, Y: cy - r * 0.18 }, br, 1.5, s);
-                    rt.DrawLine(D2D_POINT_2F { X: cx, Y: cy + r * 0.05 }, D2D_POINT_2F { X: cx + r * 0.48, Y: cy - r * 0.32 }, br, 1.5, s);
-                    rt.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy - r * 0.72 }, radiusX: r * 0.16, radiusY: r * 0.16 }, br);
+                    rt.DrawEllipse(&el(10.0, 7.0, 1.2), br, sw, s);
+                    rt.DrawEllipse(&el(4.0, 20.0, 1.2), br, sw, s);
+                    ln(4.7, 19.3, 19.0, 5.0);
+                    ln(21.0, 3.0, 17.5, 4.0);
+                    ln(21.0, 3.0, 20.0, 6.5);
+                    ln(9.26, 7.68, 5.0, 12.0);
+                    ln(5.0, 12.0, 5.0, 16.0);
+                    ln(10.0, 14.0, 15.0, 14.0);
+                    ln(15.0, 14.0, 18.0, 11.0);
+                    rt.DrawRoundedRectangle(&rr(18.0, 9.5, 3.0, 3.0, 0.5), br, sw, s);
                 }
+                // Lucide: settings / cog
                 IconGlyph::Gear => {
-                    rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy }, radiusX: r * 0.56, radiusY: r * 0.56 }, br, 1.8, None);
-                    rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy }, radiusX: r * 0.22, radiusY: r * 0.22 }, br, 1.4, None);
+                    rt.DrawEllipse(&el(12.0, 12.0, 5.5), br, sw, s);
+                    rt.DrawEllipse(&el(12.0, 12.0, 2.2), br, sw, s);
                     for k in 0..8 {
-                        let a = k as f32 * PI / 4.0;
-                        rt.DrawLine(D2D_POINT_2F { X: cx + a.cos() * r * 0.64, Y: cy + a.sin() * r * 0.64 }, D2D_POINT_2F { X: cx + a.cos() * r * 0.9, Y: cy + a.sin() * r * 0.9 }, br, 1.7, s);
+                        let a = k as f32 * PI * 0.25;
+                        ln(12.0 + a.cos() * 6.2, 12.0 + a.sin() * 6.2, 12.0 + a.cos() * 9.8, 12.0 + a.sin() * 9.8);
                     }
                 }
+                // Lucide: power
                 IconGlyph::Power => {
-                    rt.DrawLine(D2D_POINT_2F { X: cx, Y: cy - r * 0.78 }, D2D_POINT_2F { X: cx, Y: cy }, br, 1.8, s);
-                    rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy + r * 0.08 }, radiusX: r * 0.7, radiusY: r * 0.7 }, br, 1.6, None);
+                    ln(12.0, 2.5, 12.0, 12.0);
+                    rt.DrawEllipse(&el(12.0, 13.0, 8.0), br, sw, s);
                 }
+                // Lucide: mouse
                 IconGlyph::Mouse => {
-                    rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.56, cy - r * 0.85, r * 1.12, r * 1.7).rr(r * 0.54), br, 1.6, None);
-                    rt.DrawLine(D2D_POINT_2F { X: cx, Y: cy - r * 0.45 }, D2D_POINT_2F { X: cx, Y: cy - r * 0.08 }, br, 1.6, s);
+                    rt.DrawRoundedRectangle(&rr(6.0, 2.0, 12.0, 20.0, 6.0), br, sw, s);
+                    ln(12.0, 6.0, 12.0, 10.0);
                 }
+                // Lucide: keyboard
                 IconGlyph::Keyboard => {
-                    rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.92, cy - r * 0.56, r * 1.84, r * 1.12).rr(2.5), br, 1.6, None);
-                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.55, Y: cy + r * 0.25 }, D2D_POINT_2F { X: cx + r * 0.55, Y: cy + r * 0.25 }, br, 1.5, s);
+                    rt.DrawRoundedRectangle(&rr(2.0, 4.0, 20.0, 16.0, 2.5), br, sw, s);
+                    ln(6.0, 8.0, 6.01, 8.0);
+                    ln(10.0, 8.0, 10.01, 8.0);
+                    ln(14.0, 8.0, 14.01, 8.0);
+                    ln(18.0, 8.0, 18.01, 8.0);
+                    ln(7.0, 16.0, 17.0, 16.0);
                 }
+                // Lucide: cpu / gpu card
                 IconGlyph::Gpu => {
-                    rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.92, cy - r * 0.48, r * 1.84, r * 0.96).rr(2.5), br, 1.6, None);
-                    rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx - r * 0.34, Y: cy }, radiusX: r * 0.24, radiusY: r * 0.24 }, br, 1.4, None);
-                    rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx + r * 0.34, Y: cy }, radiusX: r * 0.24, radiusY: r * 0.24 }, br, 1.4, None);
+                    rt.DrawRoundedRectangle(&rr(2.0, 6.0, 20.0, 12.0, 2.5), br, sw, s);
+                    rt.DrawEllipse(&el(8.0, 12.0, 2.8), br, sw, s);
+                    rt.DrawEllipse(&el(16.0, 12.0, 2.8), br, sw, s);
                 }
+                // Lucide: cpu / motherboard
                 IconGlyph::Board => {
-                    rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.72, cy - r * 0.85, r * 1.44, r * 1.7).rr(2.0), br, 1.6, None);
-                    rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.35, cy - r * 0.4, r * 0.7, r * 0.7).rr(1.0), br, 1.4, None);
+                    rt.DrawRoundedRectangle(&rr(4.0, 4.0, 16.0, 16.0, 2.0), br, sw, s);
+                    rt.DrawRoundedRectangle(&rr(9.0, 9.0, 6.0, 6.0, 1.0), br, sw, s);
+                    ln(9.0, 2.0, 9.0, 4.0);
+                    ln(15.0, 2.0, 15.0, 4.0);
+                    ln(9.0, 20.0, 9.0, 22.0);
+                    ln(15.0, 20.0, 15.0, 22.0);
                 }
+                // Lucide: copy
                 IconGlyph::Copy => {
-                    rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.25, cy - r * 0.65, r * 0.92, r * 1.05).rr(1.6), br, 1.4, None);
-                    rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.68, cy - r * 0.28, r * 0.92, r * 1.05).rr(1.6), br, 1.4, None);
+                    rt.DrawRoundedRectangle(&rr(8.0, 8.0, 14.0, 14.0, 2.0), br, sw, s);
+                    ln(4.0, 16.0, 2.0, 16.0);
+                    ln(2.0, 16.0, 2.0, 4.0);
+                    ln(2.0, 4.0, 4.0, 2.0);
+                    ln(4.0, 2.0, 16.0, 2.0);
+                    ln(16.0, 2.0, 16.0, 4.0);
                 }
+                // Lucide: trash-2
                 IconGlyph::Trash => {
-                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.72, Y: cy - r * 0.45 }, D2D_POINT_2F { X: cx + r * 0.72, Y: cy - r * 0.45 }, br, 1.5, self.round_stroke.as_ref());
-                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.28, Y: cy - r * 0.72 }, D2D_POINT_2F { X: cx + r * 0.28, Y: cy - r * 0.72 }, br, 1.5, self.round_stroke.as_ref());
-                    rt.DrawRoundedRectangle(&RectF::new(cx - r * 0.54, cy - r * 0.38, r * 1.08, r * 1.15).rr(1.8), br, 1.4, None);
+                    ln(3.0, 6.0, 21.0, 6.0);
+                    ln(8.0, 6.0, 8.0, 4.0);
+                    ln(8.0, 4.0, 16.0, 4.0);
+                    ln(16.0, 4.0, 16.0, 6.0);
+                    rt.DrawRoundedRectangle(&rr(5.0, 6.0, 14.0, 15.0, 2.0), br, sw, s);
+                    ln(10.0, 11.0, 10.0, 17.0);
+                    ln(14.0, 11.0, 14.0, 17.0);
                 }
+                // Lucide: pencil
                 IconGlyph::Edit => {
-                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.6, Y: cy + r * 0.62 }, D2D_POINT_2F { X: cx + r * 0.45, Y: cy - r * 0.43 }, br, 2.0, self.round_stroke.as_ref());
-                    rt.DrawLine(D2D_POINT_2F { X: cx + r * 0.25, Y: cy - r * 0.65 }, D2D_POINT_2F { X: cx + r * 0.68, Y: cy - r * 0.22 }, br, 1.6, self.round_stroke.as_ref());
-                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.72, Y: cy + r * 0.72 }, D2D_POINT_2F { X: cx - r * 0.38, Y: cy + r * 0.62 }, br, 1.4, self.round_stroke.as_ref());
+                    ln(4.0, 20.0, 5.5, 14.5);
+                    ln(5.5, 14.5, 16.5, 3.5);
+                    ln(16.5, 3.5, 20.5, 7.5);
+                    ln(20.5, 7.5, 9.5, 18.5);
+                    ln(9.5, 18.5, 4.0, 20.0);
+                    ln(14.0, 6.0, 18.0, 10.0);
                 }
+                // Lucide: search
                 IconGlyph::Search => {
-                    rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx - r * 0.14, Y: cy - r * 0.14 }, radiusX: r * 0.52, radiusY: r * 0.52 }, br, 1.6, None);
-                    rt.DrawLine(D2D_POINT_2F { X: cx + r * 0.26, Y: cy + r * 0.26 }, D2D_POINT_2F { X: cx + r * 0.72, Y: cy + r * 0.72 }, br, 1.7, self.round_stroke.as_ref());
+                    rt.DrawEllipse(&el(11.0, 11.0, 7.5), br, sw, s);
+                    ln(21.0, 21.0, 16.65, 16.65);
                 }
+                // Lucide: undo-2
                 IconGlyph::Undo => {
-                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.62, Y: cy - r * 0.15 }, D2D_POINT_2F { X: cx + r * 0.45, Y: cy - r * 0.15 }, br, 1.6, self.round_stroke.as_ref());
-                    rt.DrawLine(D2D_POINT_2F { X: cx + r * 0.45, Y: cy - r * 0.15 }, D2D_POINT_2F { X: cx + r * 0.45, Y: cy + r * 0.45 }, br, 1.6, self.round_stroke.as_ref());
-                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.62, Y: cy - r * 0.15 }, D2D_POINT_2F { X: cx - r * 0.24, Y: cy - r * 0.52 }, br, 1.6, self.round_stroke.as_ref());
-                    rt.DrawLine(D2D_POINT_2F { X: cx - r * 0.62, Y: cy - r * 0.15 }, D2D_POINT_2F { X: cx - r * 0.24, Y: cy + r * 0.22 }, br, 1.6, self.round_stroke.as_ref());
+                    ln(9.0, 14.0, 4.0, 9.0);
+                    ln(4.0, 9.0, 9.0, 4.0);
+                    ln(4.0, 9.0, 14.5, 9.0);
+                    ln(14.5, 9.0, 18.0, 11.0);
+                    ln(18.0, 11.0, 19.5, 14.5);
+                    ln(19.5, 14.5, 18.0, 18.0);
+                    ln(18.0, 18.0, 14.5, 20.0);
+                    ln(14.5, 20.0, 11.0, 20.0);
                 }
+                // Lucide: rotate-ccw
                 IconGlyph::Reset => {
-                    rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy }, radiusX: r * 0.58, radiusY: r * 0.58 }, br, 1.5, None);
-                    rt.DrawLine(D2D_POINT_2F { X: cx + r * 0.22, Y: cy - r * 0.76 }, D2D_POINT_2F { X: cx + r * 0.58, Y: cy - r * 0.46 }, br, 1.6, self.round_stroke.as_ref());
-                    rt.DrawLine(D2D_POINT_2F { X: cx + r * 0.22, Y: cy - r * 0.30 }, D2D_POINT_2F { X: cx + r * 0.58, Y: cy - r * 0.46 }, br, 1.6, self.round_stroke.as_ref());
+                    rt.DrawEllipse(&el(12.0, 12.0, 8.5), br, sw, s);
+                    ln(3.5, 3.5, 3.5, 8.5);
+                    ln(3.5, 8.5, 8.5, 8.5);
                 }
+                // Lucide: info
                 IconGlyph::Info => {
-                    rt.DrawEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy }, radiusX: r * 0.68, radiusY: r * 0.68 }, br, 1.5, None);
-                    rt.FillEllipse(&D2D1_ELLIPSE { point: D2D_POINT_2F { X: cx, Y: cy - r * 0.28 }, radiusX: 1.2, radiusY: 1.2 }, br);
-                    rt.DrawLine(D2D_POINT_2F { X: cx, Y: cy - r * 0.02 }, D2D_POINT_2F { X: cx, Y: cy + r * 0.36 }, br, 1.6, self.round_stroke.as_ref());
+                    rt.DrawEllipse(&el(12.0, 12.0, 9.5), br, sw, s);
+                    ln(12.0, 16.0, 12.0, 12.0);
+                    rt.FillEllipse(&el(12.0, 8.0, 1.15), br);
                 }
             }
         }

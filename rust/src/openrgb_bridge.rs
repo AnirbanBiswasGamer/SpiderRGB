@@ -294,7 +294,7 @@ impl OpenRgbBridgeController {
                 let zname = if dev.zones.len() == 1 {
                     dev.name.clone()
                 } else {
-                    format!("{} — {}", dev.name, z.name)
+                    format!("{} - {}", dev.name, z.name)
                 };
                 zones.push(ZoneDescriptor {
                     id: zid.clone(),

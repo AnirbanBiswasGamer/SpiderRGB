@@ -497,7 +497,7 @@ impl EngineCore {
             && !self.zones.iter().any(|z| &z.id == cal_zid)
         {
             self.calibration_zone = None;
-            self.last_notice = Some(("Calibration stopped — controller disconnected.".into(), false));
+            self.last_notice = Some(("Calibration stopped - controller disconnected.".into(), false));
             log_event(LogLevel::Warn, "engine", "calibration_cancelled", None, Some(ErrorCategory::DeviceNotFound), "Disconnected during calibration");
         }
         if let Some((ref id_zid, _)) = self.identify_zone
@@ -638,7 +638,7 @@ impl RgbEngine {
                     if let Some(bp) = fs::read_to_string(&bak).ok().and_then(|t| serde_json::from_str::<StateFileModel>(&t).ok()) {
                         state = bp;
                         config_status = ConfigLoadStatus::RecoveredFromBackup;
-                        last_notice = Some(("Config was invalid — loaded last backup. Save or reset in Settings.".into(), false));
+                        last_notice = Some(("Config was invalid - loaded last backup. Save or reset in Settings.".into(), false));
                         log_event(LogLevel::Warn, "engine", "config_recovered", None, Some(ErrorCategory::ConfigInvalid), "Loaded last-known-good backup");
                     } else {
                         config_status = ConfigLoadStatus::Invalid;
@@ -2069,8 +2069,8 @@ mod tests {
                 pill_label: "Wraith Prism".into(),
                 detail: "Connected (USB HID)".into(),
                 zones: vec![
-                    ZoneDescriptor { id: "wraith_2516_0051:ring".into(), controller_id: "wraith_2516_0051".into(), default_name: "Wraith Prism — Ring".into(), short_label: "Cooler Ring".into(), subtitle: "USB HID • 15 LEDs".into(), kind: ZoneKind::Ring, default_led_count: 15, max_led_count: 15, is_passive_header: false },
-                    ZoneDescriptor { id: "wraith_2516_0051:fan".into(), controller_id: "wraith_2516_0051".into(), default_name: "Wraith Prism — Fan Hub".into(), short_label: "Cooler Fan".into(), subtitle: "USB HID • 1 LED".into(), kind: ZoneKind::Fan, default_led_count: 1, max_led_count: 1, is_passive_header: false },
+                    ZoneDescriptor { id: "wraith_2516_0051:ring".into(), controller_id: "wraith_2516_0051".into(), default_name: "Wraith Prism - Ring".into(), short_label: "Cooler Ring".into(), subtitle: "USB HID • 15 LEDs".into(), kind: ZoneKind::Ring, default_led_count: 15, max_led_count: 15, is_passive_header: false },
+                    ZoneDescriptor { id: "wraith_2516_0051:fan".into(), controller_id: "wraith_2516_0051".into(), default_name: "Wraith Prism - Fan Hub".into(), short_label: "Cooler Fan".into(), subtitle: "USB HID • 1 LED".into(), kind: ZoneKind::Fan, default_led_count: 1, max_led_count: 1, is_passive_header: false },
                 ],
             },
             ControllerDescriptor {
@@ -2094,8 +2094,8 @@ mod tests {
                 pill_label: "G502 HERO".into(),
                 detail: "Connected (HID++ 8070)".into(),
                 zones: vec![
-                    ZoneDescriptor { id: "logitech_046d_c08b:z0".into(), controller_id: "logitech_046d_c08b".into(), default_name: "Logitech G502 HERO — Primary / DPI".into(), short_label: "Mouse DPI".into(), subtitle: "HID++ 2.0 • 1 LED".into(), kind: ZoneKind::Mouse, default_led_count: 1, max_led_count: 1, is_passive_header: false },
-                    ZoneDescriptor { id: "logitech_046d_c08b:z1".into(), controller_id: "logitech_046d_c08b".into(), default_name: "Logitech G502 HERO — Logo".into(), short_label: "Mouse Logo".into(), subtitle: "HID++ 2.0 • 1 LED".into(), kind: ZoneKind::Mouse, default_led_count: 1, max_led_count: 1, is_passive_header: false },
+                    ZoneDescriptor { id: "logitech_046d_c08b:z0".into(), controller_id: "logitech_046d_c08b".into(), default_name: "Logitech G502 HERO - Primary / DPI".into(), short_label: "Mouse DPI".into(), subtitle: "HID++ 2.0 • 1 LED".into(), kind: ZoneKind::Mouse, default_led_count: 1, max_led_count: 1, is_passive_header: false },
+                    ZoneDescriptor { id: "logitech_046d_c08b:z1".into(), controller_id: "logitech_046d_c08b".into(), default_name: "Logitech G502 HERO - Logo".into(), short_label: "Mouse Logo".into(), subtitle: "HID++ 2.0 • 1 LED".into(), kind: ZoneKind::Mouse, default_led_count: 1, max_led_count: 1, is_passive_header: false },
                 ],
             },
         ]

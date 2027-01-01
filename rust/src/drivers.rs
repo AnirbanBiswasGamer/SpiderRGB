@@ -130,7 +130,7 @@ pub fn probe_all_controllers_with_options(
     // 5. ASUS Aura USB motherboard / addressable controllers (0B05:*, 65-byte 0xEC, Experimental)
     controllers.extend(AsusAuraUsbController::probe_all(&hid, &mut candidates));
 
-    // 6. Optional local OpenRGB SDK bridge (OFF by default — zero network traffic unless enabled!)
+    // 6. Optional local OpenRGB SDK bridge (OFF by default - zero network traffic unless enabled!)
     if let Some(addr) = openrgb_addr {
         controllers.extend(crate::openrgb_bridge::OpenRgbBridgeController::probe(
             addr,
@@ -634,7 +634,7 @@ impl WraithPrismController {
                     ZoneDescriptor {
                         id: id_ring.clone(),
                         controller_id: cid.clone(),
-                        default_name: "Wraith Prism — Ring".into(),
+                        default_name: "Wraith Prism - Ring".into(),
                         short_label: "Cooler Ring".into(),
                         subtitle: "USB HID • 15 LEDs".into(),
                         kind: ZoneKind::Ring,
@@ -645,7 +645,7 @@ impl WraithPrismController {
                     ZoneDescriptor {
                         id: id_fan.clone(),
                         controller_id: cid.clone(),
-                        default_name: "Wraith Prism — Fan Hub".into(),
+                        default_name: "Wraith Prism - Fan Hub".into(),
                         short_label: "Cooler Fan".into(),
                         subtitle: "USB HID • 1 LED".into(),
                         kind: ZoneKind::Fan,
@@ -656,7 +656,7 @@ impl WraithPrismController {
                     ZoneDescriptor {
                         id: id_logo.clone(),
                         controller_id: cid.clone(),
-                        default_name: "Wraith Prism — AMD Logo".into(),
+                        default_name: "Wraith Prism - AMD Logo".into(),
                         short_label: "Cooler Logo".into(),
                         subtitle: "USB HID • 1 LED".into(),
                         kind: ZoneKind::Logo,
@@ -1085,10 +1085,10 @@ impl LogitechHidppController {
             for z in 0..zone_count {
                 let zid = format!("{cid}:z{z}");
                 let (z_name, z_short) = match (kind, z) {
-                    (ZoneKind::Mouse, 0) => (format!("{full_name} — Primary / DPI"), "Mouse DPI".into()),
-                    (ZoneKind::Mouse, 1) => (format!("{full_name} — Logo"), "Mouse Logo".into()),
-                    (ZoneKind::Keyboard, 0) => (format!("{full_name} — Keys"), "KB Keys".into()),
-                    _ => (format!("{full_name} — Zone {}", z + 1), format!("G Zone {}", z + 1)),
+                    (ZoneKind::Mouse, 0) => (format!("{full_name} - Primary / DPI"), "Mouse DPI".into()),
+                    (ZoneKind::Mouse, 1) => (format!("{full_name} - Logo"), "Mouse Logo".into()),
+                    (ZoneKind::Keyboard, 0) => (format!("{full_name} - Keys"), "KB Keys".into()),
+                    _ => (format!("{full_name} - Zone {}", z + 1), format!("G Zone {}", z + 1)),
                 };
                 zones.push(ZoneDescriptor {
                     id: zid.clone(),

@@ -761,9 +761,9 @@ impl AppState {
         let prog = self.engine.current_progress();
         let st = self.engine.snapshot_state();
         let tip = if prog.is_active && st.auto_case_progress_overlay && st.progress_zone_id.is_some() {
-            format!("SpiderRGB — {} ({:.0}%)", prog.category.badge_label(), prog.percent)
+            format!("SpiderRGB - {} ({:.0}%)", prog.category.badge_label(), prog.percent)
         } else if !st.lighting_enabled {
-            "SpiderRGB Studio — Off".into()
+            "SpiderRGB Studio - Off".into()
         } else {
             "SpiderRGB Studio".into()
         };
@@ -1407,7 +1407,7 @@ impl AppState {
         let sub = if profiles.len() == 1 {
             "Select your profile to configure devices, effects and progress bars.".to_string()
         } else {
-            format!("{} profiles — activate, deactivate or open one to configure.", profiles.len())
+            format!("{} profiles - activate, deactivate or open one to configure.", profiles.len())
         };
         self.draw_text(rt, br, &sub, &self.fonts.body, RectF::new(area.x, area.y + 38.0, area.w - 280.0, 22.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
         self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 266.0, area.y + 4.0, 126.0, 34.0), "+ New profile", 1, HitId::NewProfileBtn);
@@ -1594,7 +1594,7 @@ impl AppState {
             let er = RectF::new(area.x, cy, area.w, 50.0);
             self.fill_card(rt, br, er, 12.0, rgba(225, 65, 92, 0.14), rgba(255, 120, 145, 0.42));
             let emsg = format!(
-                "Write failed on {} — {}",
+                "Write failed on {} - {}",
                 err_ctrl.name,
                 err_ctrl.last_error.as_deref().unwrap_or("unknown error")
             );
@@ -1624,7 +1624,7 @@ impl AppState {
             let br_r = RectF::new(area.x, cy, area.w, 48.0);
             self.fill_card(rt, br, br_r, 12.0, rgba(225, 65, 92, 0.12), rgba(255, 140, 160, 0.34));
             let msg = if cfg_status == crate::engine::ConfigLoadStatus::RecoveredFromBackup {
-                "Config file was invalid — recovered from last backup."
+                "Config file was invalid - recovered from last backup."
             } else {
                 "Saved config could not be read. Reset or restore backup."
             };
@@ -2144,18 +2144,18 @@ impl AppState {
         let startup_on = is_auto_start_enabled();
         let startup_desc = match &self.startup_status {
             Some((msg, _)) => msg.clone(),
-            None if startup_on => "Enabled — launches silently into the tray when you sign in.".into(),
+            None if startup_on => "Enabled - launches silently into the tray when you sign in.".into(),
             None => "Launches silently into the tray when you sign in.".into(),
         };
         self.draw_setting_row_card(rt, br, RectF::new(area.x, sy + 80.0, area.w, 68.0), RgbColor::new(46, 140, 247), IconGlyph::Power, "Start minimized with Windows", &startup_desc, startup_on, HitId::StartupToggle);
         self.draw_setting_row_card(rt, br, RectF::new(area.x, sy + 160.0, area.w, 68.0), RgbColor::new(124, 106, 246), IconGlyph::Progress, "CLI pipe listener", "Accept --progress and --preset commands from scripts.", st.pipe_server_enabled, HitId::PipeServerToggle);
         let bridge_count = self.engine.controllers().iter().filter(|c| c.driver_family.contains("OpenRGB")).count();
         let bridge_desc = if !st.openrgb_bridge_enabled {
-            format!("Off — zero network activity. Enable to bridge OpenRGB Server ({}).", st.openrgb_host)
+            format!("Off - zero network activity. Enable to bridge OpenRGB Server ({}).", st.openrgb_host)
         } else if bridge_count > 0 {
-            format!("Connected at {} — {} bridged controller(s) ready.", st.openrgb_host, bridge_count)
+            format!("Connected at {} - {} bridged controller(s) ready.", st.openrgb_host, bridge_count)
         } else {
-            format!("Enabled ({}) — start OpenRGB SDK Server, then click Rescan.", st.openrgb_host)
+            format!("Enabled ({}) - start OpenRGB SDK Server, then click Rescan.", st.openrgb_host)
         };
         self.draw_setting_row_card(rt, br, RectF::new(area.x, sy + 240.0, area.w, 68.0), RgbColor::new(56, 189, 248), IconGlyph::Usb, "OpenRGB SDK bridge (optional)", &bridge_desc, st.openrgb_bridge_enabled, HitId::OpenRgbToggle);
 
@@ -2189,9 +2189,9 @@ impl AppState {
         } else if let Some((msg, _)) = &upd_status {
             msg.clone()
         } else if st.auto_update_check {
-            format!("v{} — checks GitHub Releases automatically on launch.", env!("CARGO_PKG_VERSION"))
+            format!("v{} - checks GitHub Releases automatically on launch.", env!("CARGO_PKG_VERSION"))
         } else {
-            format!("v{} — automatic update checks are off.", env!("CARGO_PKG_VERSION"))
+            format!("v{} - automatic update checks are off.", env!("CARGO_PKG_VERSION"))
         };
         self.draw_icon_badge(rt, br, upd_card.x + 18.0, upd_card.y + 19.0, 34.0, RgbColor::new(74, 222, 128), IconGlyph::Spark);
         self.draw_text(rt, br, "Automatic updates", &self.fonts.card_title, RectF::new(upd_card.x + 64.0, upd_card.y + 16.0, upd_card.w - 380.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
@@ -2264,7 +2264,7 @@ impl AppState {
             for cand in cands.iter().take(12) {
                 let rr = RectF::new(area.x, cy, area.w, 54.0);
                 self.fill_card(rt, br, rr, 10.0, c4(GLASS_CARD), c4(GLASS_BORDER));
-                let title = format!("{}  {}  —  {}", cand.kind, cand.identifier, cand.matched_driver.as_deref().unwrap_or("No matching driver"));
+                let title = format!("{}  {}  -  {}", cand.kind, cand.identifier, cand.matched_driver.as_deref().unwrap_or("No matching driver"));
                 self.draw_text(rt, br, &title, &self.fonts.body_semi, RectF::new(rr.x + 16.0, rr.y + 8.0, rr.w - 170.0, 18.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
                 let note = if cand.note.is_empty() { format!("Zones: {}  •  Status: {}", cand.zones, cand.init_status) } else { format!("Status: {}  •  {}", cand.init_status, cand.note) };
                 self.draw_text(rt, br, &note, &self.fonts.small, RectF::new(rr.x + 16.0, rr.y + 28.0, rr.w - 170.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
@@ -3118,11 +3118,11 @@ impl AppState {
                 let want = !is_auto_start_enabled();
                 let ok = set_auto_start_enabled(want);
                 self.startup_status = Some(if !ok {
-                    ("Permission denied — blocked by Windows policy or security software.".into(), false)
+                    ("Permission denied - blocked by Windows policy or security software.".into(), false)
                 } else if want {
-                    ("Enabled — launches silently into the tray when you sign in.".into(), true)
+                    ("Enabled - launches silently into the tray when you sign in.".into(), true)
                 } else {
-                    ("Disabled — will not launch automatically at sign-in.".into(), true)
+                    ("Disabled - will not launch automatically at sign-in.".into(), true)
                 });
             }
             HitId::PipeServerToggle => {
@@ -3146,7 +3146,7 @@ impl AppState {
                 self.engine.update_state(|s| s.openrgb_bridge_enabled = true);
                 self.engine.scan_hardware();
                 if self.engine.zones(false).is_empty() {
-                    self.engine.set_notice("OpenRGB bridge enabled — start OpenRGB SDK Server, then click Rescan.", false);
+                    self.engine.set_notice("OpenRGB bridge enabled - start OpenRGB SDK Server, then click Rescan.", false);
                 }
             }
             HitId::DropdownItem(idx) => {

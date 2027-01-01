@@ -2,9 +2,9 @@
 
 SpiderRGB Studio is designed to stay **lightweight, fast, and driver-free** while growing broad hardware compatibility through three tiers:
 
-1. **Native user-space Rust drivers** (`src/drivers.rs`) — USB HID & NvAPI I2C controllers with no bundled kernel drivers.
-2. **Optional OpenRGB SDK Bridge** (`src/openrgb_bridge.rs`) — OFF by default; bridges OpenRGB-supported devices (including RAM/SMBus hardware) into SpiderRGB's UI, effects, music sync, and **light strip progress bar**.
-3. **Community compatibility & hardware model catalogs** (`src/compatibility.json` and `src/hardware_db.json`) — drop-in JSON files beside `SpiderRGB.exe` can override the embedded catalogs without recompiling.
+1. **Native user-space Rust drivers** (`src/drivers.rs`) - USB HID & NvAPI I2C controllers with no bundled kernel drivers.
+2. **Optional OpenRGB SDK Bridge** (`src/openrgb_bridge.rs`) - OFF by default; bridges OpenRGB-supported devices (including RAM/SMBus hardware) into SpiderRGB's UI, effects, music sync, and **light strip progress bar**.
+3. **Community compatibility & hardware model catalogs** (`src/compatibility.json` and `src/hardware_db.json`) - drop-in JSON files beside `SpiderRGB.exe` can override the embedded catalogs without recompiling.
 
 ---
 
@@ -26,14 +26,14 @@ SpiderRGB Studio is designed to stay **lightweight, fast, and driver-free** whil
 ## Adding or Overriding Catalog Entries Locally
 
 Place either file next to `SpiderRGB.exe` to override the built-in copy at launch:
-- `compatibility.json` — driver match rules, honest status (`verified`, `tested`, `experimental`, `detected_only`), supported features, and limitations.
-- `hardware_db.json` — ARGB fan/strip/AIO/case LED counts for the **Header setup & LED counter** wizard.
+- `compatibility.json` - driver match rules, honest status (`verified`, `tested`, `experimental`, `detected_only`), supported features, and limitations.
+- `hardware_db.json` - ARGB fan/strip/AIO/case LED counts for the **Header setup & LED counter** wizard.
 
 ---
 
 ## Testing the Universal Light Strip Progress Bar
 
-The progress bar overlay (`src/progress.rs`) is completely decoupled from hardware drivers — **any** native zone, ARGB header, or OpenRGB-bridged device can be selected in **Automation → Primary target zone** (and **Secondary mirror zone**).
+The progress bar overlay (`src/progress.rs`) is completely decoupled from hardware drivers - **any** native zone, ARGB header, or OpenRGB-bridged device can be selected in **Automation → Primary target zone** (and **Secondary mirror zone**).
 
 To verify a new controller works cleanly with loading bars:
 1. Select the zone under **Automation → Primary target zone**.

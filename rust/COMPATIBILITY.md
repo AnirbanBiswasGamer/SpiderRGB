@@ -1,4 +1,4 @@
-# SpiderRGB Studio — Driver Adapter Contract & Compatibility Matrix
+# SpiderRGB Studio - Driver Adapter Contract & Compatibility Matrix
 
 ## 1. Driver Adapter Contract (`RgbController`)
 

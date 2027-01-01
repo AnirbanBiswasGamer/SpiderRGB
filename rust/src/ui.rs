@@ -961,28 +961,11 @@ impl AppState {
         self.stroke_rr(rt, br, rect, r, bd, 1.0);
     }
 
-    fn draw_atmospheric_bg(&self, rt: &ID2D1RenderTarget, w: f32, h: f32) {
-        // Deep obsidian dark-mode canvas with subtle ambient depth
-        let stops = [
-            D2D1_GRADIENT_STOP { position: 0.0, color: rgba(14, 17, 23, 1.0) },
-            D2D1_GRADIENT_STOP { position: 0.55, color: rgba(11, 14, 19, 1.0) },
-            D2D1_GRADIENT_STOP { position: 1.0, color: rgba(9, 11, 16, 1.0) },
-        ];
+    fn draw_atmospheric_bg(&self, rt: &ID2D1RenderTarget, _w: f32, _h: f32) {
+        // Pure flat obsidian black canvas matching the top bar and website.
         unsafe {
-            if let Ok(sc) = rt.CreateGradientStopCollection(&stops, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP) {
-                let props = D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES {
-                    startPoint: D2D_POINT_2F { X: 0.0, Y: 0.0 },
-                    endPoint: D2D_POINT_2F { X: w, Y: h },
-                };
-                if let Ok(lbr) = rt.CreateLinearGradientBrush(&props, None, &sc) {
-                    rt.FillRectangle(&RectF::new(0.0, 0.0, w, h).r(), &lbr);
-                }
-            }
+            rt.Clear(Some(&rgba(9, 11, 13, 1.0)));
         }
-        // Subtle cool-toned depth glows (kept dark so the UI stays crisp dark mode)
-        self.draw_radial_glow(rt, w * 0.88, h * 0.12, w * 0.48, h * 0.52, RgbColor::new(24, 96, 112), 0.16);
-        self.draw_radial_glow(rt, w * 0.12, h * 0.18, w * 0.36, h * 0.44, RgbColor::new(52, 62, 118), 0.11);
-        self.draw_radial_glow(rt, w * 0.72, h * 0.96, w * 0.42, h * 0.42, RgbColor::new(20, 58, 86), 0.12);
     }
 
     fn draw_radial_glow(&self, rt: &ID2D1RenderTarget, cx: f32, cy: f32, rx: f32, ry: f32, col: RgbColor, alpha: f32) {
@@ -1343,7 +1326,7 @@ impl AppState {
         self.draw_atmospheric_bg(&rt, w, h);
 
         // Minimalist slim top bar (no heavy sidebar or center tabs!)
-        self.fill_rr(&rt, &br, RectF::new(0.0, 0.0, w, TOPBAR_H), 0.0, rgba(7, 9, 13, 0.68));
+        self.fill_rr(&rt, &br, RectF::new(0.0, 0.0, w, TOPBAR_H), 0.0, rgba(9, 11, 13, 1.0));
         unsafe {
             br.SetColor(&rgba(255, 255, 255, 0.065));
             rt.DrawLine(D2D_POINT_2F { X: 0.0, Y: TOPBAR_H }, D2D_POINT_2F { X: w, Y: TOPBAR_H }, &br, 1.0, None);

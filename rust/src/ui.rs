@@ -143,6 +143,7 @@ enum SliderKind {
 enum TextFieldKind {
     SidebarSearch,
     PresetName,
+    NewProfileName,
     WizardName,
     WizardSearch,
 }
@@ -253,6 +254,17 @@ enum HitId {
     DiscCloseBtn,
     DiscDoneBtn,
     DiscBackdrop,
+    // Profiles Home & New Profile Modal
+    BackToProfiles,
+    NewProfileBtn,
+    ProfileCard(usize),
+    ProfileToggle(usize),
+    ProfileDupBtn(usize),
+    ProfileDelBtn(usize),
+    NewProfNameBox,
+    NewProfCreateBtn,
+    NewProfCancelBtn,
+    NewProfBackdrop,
 }
 
 #[derive(Clone, Copy)]
@@ -355,6 +367,9 @@ pub struct AppState {
     fonts: Fonts,
     // Navigation & view state
     page: Page,
+    in_profile: bool,
+    profile_list_names: Vec<String>,
+    new_profile_modal: Option<String>,
     selected_zone: Option<String>,
     editing_zone: bool,
     last_active_mode: HashMap<String, EffectType>,
@@ -527,6 +542,9 @@ impl AppState {
             round_stroke,
             fonts,
             page: Page::Devices,
+            in_profile: false,
+            profile_list_names: Vec::new(),
+            new_profile_modal: None,
             selected_zone: first_zone,
             editing_zone: false,
             last_active_mode: HashMap::new(),
@@ -1126,7 +1144,9 @@ impl AppState {
 
         match self.page {
             Page::Devices => {
-                if self.editing_zone && self.selected_zone.is_some() {
+                if !self.in_profile {
+                    self.render_profiles_home(&rt, &br, area, &st, &zones);
+                } else if self.editing_zone && self.selected_zone.is_some() {
                     self.render_zone_editor(&rt, &br, area, &st, &zones, &frames, &prog, &tel);
                 } else {
                     self.render_devices_page(&rt, &br, area, &st, &ctrls, &zones, uncfg.len(), &frames);
@@ -1137,6 +1157,7 @@ impl AppState {
         }
 
         self.render_discovery_overlay(&rt, &br, &st, &ctrls, &zones);
+        self.render_new_profile_overlay(&rt, &br);
         self.render_wizard_overlay(&rt, &br);
         self.render_dropdown_overlay(&rt, &br);
 
@@ -1161,7 +1182,143 @@ impl AppState {
         area.y + 74.0
     }
 
-    // --- Page: Devices (Master + notices + hot-plug + guided empty + zones + controller details) ---
+    // --- Home: Profiles (0 = calm welcome, 1 = hero card, 2+ = grid) ---
+    fn render_profiles_home(
+        &mut self,
+        rt: &ID2D1RenderTarget,
+        br: &ID2D1SolidColorBrush,
+        area: RectF,
+        st: &StateFileModel,
+        zones: &[ZoneInfo],
+    ) {
+        let profiles = self.engine.user_profile_names();
+        self.profile_list_names = profiles.clone();
+
+        if profiles.is_empty() {
+            let cx = area.x + area.w * 0.5;
+            let cy = area.y + (area.h - 24.0) * 0.44;
+            self.draw_radial_glow(rt, cx, cy - 66.0, 150.0, 110.0, RgbColor::new(56, 189, 248), 0.14);
+            self.draw_radial_glow(rt, cx + 28.0, cy - 52.0, 130.0, 96.0, RgbColor::new(168, 85, 247), 0.11);
+            if let Some(bmp) = &self.logo_bmp {
+                let lr = RectF::new(cx - 38.0, cy - 104.0, 76.0, 76.0);
+                unsafe { rt.DrawBitmap(bmp, Some(&lr.r()), 1.0, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, None); }
+            }
+            self.draw_text(rt, br, "Create your first profile", &self.fonts.h1, RectF::new(area.x + 40.0, cy - 10.0, area.w - 80.0, 38.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_CENTER);
+            let sub = if zones.is_empty() {
+                "Scan USB HID, GPU I2C and optional OpenRGB devices to build your first profile."
+            } else {
+                "Set up your discovered RGB devices and save them as your first profile."
+            };
+            self.draw_text(rt, br, sub, &self.fonts.body, RectF::new(area.x + 60.0, cy + 32.0, area.w - 120.0, 24.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_CENTER);
+            let btn_lbl = if zones.is_empty() { "Scan for devices" } else { "Configure first profile" };
+            self.draw_glass_button(rt, br, RectF::new(cx - 114.0, cy + 74.0, 228.0, 42.0), btn_lbl, 1, HitId::StartDiscoveryBtn);
+            let br_lbl = if st.openrgb_bridge_enabled { "OpenRGB bridge: On" } else { "OpenRGB bridge" };
+            self.draw_glass_button(rt, br, RectF::new(cx - 166.0, cy + 132.0, 162.0, 30.0), br_lbl, 0, HitId::EnableOpenRgbQuickBtn);
+            self.draw_glass_button(rt, br, RectF::new(cx + 8.0, cy + 132.0, 158.0, 30.0), "Compatibility", 0, HitId::OpenDiagBtn);
+            return;
+        }
+
+        self.draw_text(rt, br, "Profiles", &self.fonts.h1, RectF::new(area.x, area.y, area.w - 280.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        let sub = if profiles.len() == 1 {
+            "Select your profile to configure devices, effects and progress bars.".to_string()
+        } else {
+            format!("{} profiles — activate, deactivate or open one to configure.", profiles.len())
+        };
+        self.draw_text(rt, br, &sub, &self.fonts.body, RectF::new(area.x, area.y + 38.0, area.w - 280.0, 22.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 266.0, area.y + 4.0, 126.0, 34.0), "+ New profile", 1, HitId::NewProfileBtn);
+        self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 130.0, area.y + 4.0, 130.0, 34.0), "Discover", 0, HitId::StartDiscoveryBtn);
+
+        let y0 = area.y + 84.0;
+        let clip_r = RectF::new(area.x - 4.0, y0 - 2.0, area.w + 8.0, area.y + area.h - y0 + 16.0);
+        unsafe { rt.PushAxisAlignedClip(&clip_r.r(), windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); }
+        let sy = y0 - self.scroll_y;
+
+        if profiles.len() == 1 {
+            let name = &profiles[0];
+            let is_active = st.lighting_enabled && st.active_profile_name.as_deref() == Some(name.as_str());
+            let cw = area.w.min(640.0);
+            let card = RectF::new(area.x + (area.w - cw) * 0.5, sy + 56.0, cw, 206.0);
+            let hov = self.hover_id == Some(HitId::ProfileCard(0));
+            let bd = if is_active { rgba(96, 165, 250, 0.45) } else if hov { c4(GLASS_BORDER_HOV) } else { c4(GLASS_BORDER) };
+            self.fill_card(rt, br, card, 16.0, if hov { c4(GLASS_CARD_HOV) } else { c4(GLASS_CARD) }, bd);
+            self.draw_text(rt, br, name, &self.fonts.h1, RectF::new(card.x + 28.0, card.y + 24.0, card.w - 130.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+            let pill = RectF::new(card.x + 28.0, card.y + 66.0, 74.0, 22.0);
+            self.fill_rr(rt, br, pill, 11.0, if is_active { rgba(52, 211, 153, 0.22) } else { rgba(255, 255, 255, 0.08) });
+            self.draw_text(rt, br, if is_active { "Active" } else { "Inactive" }, &self.fonts.small_semi, pill, if is_active { rgba(167, 243, 208, 1.0) } else { c4(TEXT_SUB) }, DWRITE_TEXT_ALIGNMENT_CENTER);
+            self.draw_text(rt, br, &format!("{} zone(s)", zones.len()), &self.fonts.small, RectF::new(pill.x + pill.w + 12.0, card.y + 66.0, 140.0, 22.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+
+            let cols = self.engine.profile_preview_colors(name);
+            let bar = RectF::new(card.x + 28.0, card.y + 108.0, card.w - 56.0, 14.0);
+            self.fill_rr(rt, br, bar, 7.0, c4(RECESSED_BG));
+            let sw = bar.w / cols.len().max(1) as f32;
+            for (k, &col) in cols.iter().enumerate() {
+                self.fill_rr(rt, br, RectF::new(bar.x + k as f32 * sw + 2.0, bar.y + 2.0, (sw - 4.0).max(6.0), 10.0), 5.0, rgb(col));
+            }
+            self.draw_glass_button(rt, br, RectF::new(card.x + 28.0, card.y + 148.0, 134.0, 34.0), "Configure", 1, HitId::ProfileCard(0));
+            self.draw_glass_button(rt, br, RectF::new(card.x + 172.0, card.y + 148.0, 108.0, 34.0), "Duplicate", 0, HitId::ProfileDupBtn(0));
+            self.draw_toggle(rt, br, card.x + card.w - 72.0, card.y + 34.0, is_active, HitId::ProfileToggle(0));
+            unsafe { rt.PopAxisAlignedClip(); }
+            return;
+        }
+
+        let gap = 16.0;
+        let cw = (area.w - gap) * 0.5;
+        let ch = 152.0;
+        for (i, name) in profiles.iter().enumerate() {
+            let rx = area.x + (i % 2) as f32 * (cw + gap);
+            let ry = sy + (i / 2) as f32 * (ch + gap);
+            let card = RectF::new(rx, ry, cw, ch);
+            let is_active = st.lighting_enabled && st.active_profile_name.as_deref() == Some(name.as_str());
+            let hov = self.hover_id == Some(HitId::ProfileCard(i));
+            let bd = if is_active { rgba(96, 165, 250, 0.45) } else if hov { c4(GLASS_BORDER_HOV) } else { c4(GLASS_BORDER) };
+            self.fill_card(rt, br, card, 14.0, if hov { c4(GLASS_CARD_HOV) } else { c4(GLASS_CARD) }, bd);
+            self.draw_text(rt, br, name, &self.fonts.h2, RectF::new(card.x + 20.0, card.y + 16.0, card.w - 100.0, 26.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+            let pill = RectF::new(card.x + 20.0, card.y + 46.0, 68.0, 20.0);
+            self.fill_rr(rt, br, pill, 10.0, if is_active { rgba(52, 211, 153, 0.22) } else { rgba(255, 255, 255, 0.08) });
+            self.draw_text(rt, br, if is_active { "Active" } else { "Inactive" }, &self.fonts.small_semi, pill, if is_active { rgba(167, 243, 208, 1.0) } else { c4(TEXT_SUB) }, DWRITE_TEXT_ALIGNMENT_CENTER);
+
+            let cols = self.engine.profile_preview_colors(name);
+            let bar = RectF::new(card.x + 20.0, card.y + 78.0, card.w - 40.0, 12.0);
+            self.fill_rr(rt, br, bar, 6.0, c4(RECESSED_BG));
+            let sw = bar.w / cols.len().max(1) as f32;
+            for (k, &col) in cols.iter().enumerate() {
+                self.fill_rr(rt, br, RectF::new(bar.x + k as f32 * sw + 1.5, bar.y + 2.0, (sw - 3.0).max(4.0), 8.0), 4.0, rgb(col));
+            }
+            self.draw_glass_button(rt, br, RectF::new(card.x + 20.0, card.y + 106.0, 96.0, 30.0), "Open", 1, HitId::ProfileCard(i));
+            self.draw_glass_button(rt, br, RectF::new(card.x + 124.0, card.y + 106.0, 92.0, 30.0), "Duplicate", 0, HitId::ProfileDupBtn(i));
+            self.draw_glass_button(rt, br, RectF::new(card.x + 224.0, card.y + 106.0, 76.0, 30.0), "Delete", 2, HitId::ProfileDelBtn(i));
+            self.draw_toggle(rt, br, card.x + card.w - 60.0, card.y + 20.0, is_active, HitId::ProfileToggle(i));
+        }
+
+        let rows = profiles.len().div_ceil(2);
+        let total_h = (rows as f32 * (ch + gap) + 16.0 + self.scroll_y) - 0.0;
+        let max_scroll = (total_h - (area.y + area.h - y0)).max(0.0);
+        if self.scroll_y > max_scroll { self.scroll_y = max_scroll; }
+        unsafe { rt.PopAxisAlignedClip(); }
+    }
+
+    fn render_new_profile_overlay(&mut self, rt: &ID2D1RenderTarget, br: &ID2D1SolidColorBrush) {
+        let Some(name) = self.new_profile_modal.clone() else { return };
+        let full = RectF::new(0.0, 0.0, self.client_w, self.client_h);
+        self.fill_rr(rt, br, full, 0.0, rgba(0, 0, 0, 0.65));
+        self.hit_boxes.push(HitBox { rect: full, id: HitId::NewProfBackdrop });
+        let (mw, mh) = (440.0, 196.0);
+        let mx = (self.client_w - mw) * 0.5;
+        let my = (self.client_h - mh) * 0.5;
+        self.fill_card(rt, br, RectF::new(mx, my, mw, mh), 16.0, c4(PANEL_DARK), rgba(255, 255, 255, 0.14));
+        self.draw_text(rt, br, "New profile", &self.fonts.h2, RectF::new(mx + 24.0, my + 18.0, mw - 48.0, 26.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, "Profile name", &self.fonts.small_semi, RectF::new(mx + 24.0, my + 58.0, mw - 48.0, 16.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        let tb = RectF::new(mx + 24.0, my + 80.0, mw - 48.0, 38.0);
+        let tf = self.focused_field == Some(TextFieldKind::NewProfileName);
+        self.fill_card(rt, br, tb, 8.0, c4(RECESSED_BG), if tf { rgba(96, 165, 250, 0.7) } else { rgba(255, 255, 255, 0.12) });
+        let (txt, fg) = if name.is_empty() && !tf { ("e.g. Gaming, Night, Work...".into(), c4(TEXT_MUTED)) } else { (format!("{name}{}", if tf { "|" } else { "" }), c4(TEXT_PRIMARY)) };
+        self.draw_text(rt, br, &txt, &self.fonts.body, RectF::new(tb.x + 12.0, tb.y, tb.w - 24.0, tb.h), fg, DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.hit_boxes.push(HitBox { rect: tb, id: HitId::NewProfNameBox });
+        self.draw_glass_button(rt, br, RectF::new(mx + mw - 224.0, my + mh - 50.0, 92.0, 34.0), "Cancel", 0, HitId::NewProfCancelBtn);
+        self.draw_glass_button(rt, br, RectF::new(mx + mw - 122.0, my + mh - 50.0, 98.0, 34.0), "Create", 1, HitId::NewProfCreateBtn);
+    }
+
+    // --- Page: Devices (Inside a Profile: Master + slim bar + zones + controller details) ---
     fn render_devices_page(
         &mut self,
         rt: &ID2D1RenderTarget,
@@ -1196,9 +1353,15 @@ impl AppState {
             return;
         }
 
+        let back = RectF::new(area.x, area.y, 150.0, 22.0);
+        let bhov = self.hover_id == Some(HitId::BackToProfiles);
+        self.draw_text(rt, br, "‹  Back to profiles", &self.fonts.body_semi, back, if bhov { c4(TEXT_PRIMARY) } else { c4(TEXT_SUB) }, DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.hit_boxes.push(HitBox { rect: back, id: HitId::BackToProfiles });
+
         let sys = self.engine.sys_info();
+        let prof_title = st.active_profile_name.clone().unwrap_or_else(|| "Devices".into());
         let sub = format!("{}  •  {}", sys.motherboard_name, sys.gpu_name);
-        let y0 = self.draw_page_header(rt, br, area, "Devices", &sub, true);
+        let y0 = self.draw_page_header(rt, br, RectF::new(area.x, area.y + 24.0, area.w, area.h - 24.0), &prof_title, &sub, true);
 
         let clip_r = RectF::new(area.x - 4.0, y0 - 2.0, area.w + 8.0, area.y + area.h - y0 + 16.0);
         unsafe { rt.PushAxisAlignedClip(&clip_r.r(), windows::Win32::Graphics::Direct2D::D2D1_ANTIALIAS_MODE_PER_PRIMITIVE); }
@@ -2008,6 +2171,16 @@ impl AppState {
             }
             if dd.panel_rect.contains(px, py) { return None; }
         }
+        if self.new_profile_modal.is_some() {
+            for hb in self.hit_boxes.iter().rev() {
+                if matches!(hb.id, HitId::NewProfNameBox | HitId::NewProfCreateBtn | HitId::NewProfCancelBtn | HitId::CapMin | HitId::CapMax | HitId::CapClose)
+                    && hb.rect.contains(px, py)
+                {
+                    return Some(hb.id);
+                }
+            }
+            return Some(HitId::NewProfBackdrop);
+        }
         if self.wizard.is_some() {
             for hb in self.hit_boxes.iter().rev() {
                 let is_wiz = matches!(
@@ -2161,6 +2334,7 @@ impl AppState {
         if !matches!(id, HitId::DropdownItem(_)) { self.dropdown = None; }
         self.focused_field = match id {
             HitId::PresetNameBox => Some(TextFieldKind::PresetName),
+            HitId::NewProfNameBox => Some(TextFieldKind::NewProfileName),
             HitId::WizNameBox => Some(TextFieldKind::WizardName),
             HitId::WizSearchBox => Some(TextFieldKind::WizardSearch),
             _ => None,
@@ -2170,7 +2344,54 @@ impl AppState {
             HitId::CapMin => unsafe { let _ = ShowWindow(self.hwnd, SW_MINIMIZE); },
             HitId::CapMax => unsafe { let _ = ShowWindow(self.hwnd, if IsZoomed(self.hwnd).as_bool() { SW_RESTORE } else { SW_MAXIMIZE }); },
             HitId::CapClose => { if self.engine.snapshot_state().minimize_to_tray_on_close { self.hide_to_tray(); } else { self.exit_cleanly(); } }
-            HitId::Nav(pg) => { self.page = pg; self.editing_zone = false; self.scroll_y = 0.0; }
+            HitId::Nav(pg) => {
+                if pg == Page::Devices && self.page == Page::Devices {
+                    self.in_profile = false;
+                } else if pg == Page::Devices {
+                    self.in_profile = false;
+                }
+                self.page = pg;
+                self.editing_zone = false;
+                self.scroll_y = 0.0;
+            }
+            HitId::BackToProfiles => { self.in_profile = false; self.editing_zone = false; self.scroll_y = 0.0; }
+            HitId::NewProfileBtn => {
+                self.new_profile_modal = Some(String::new());
+                self.focused_field = Some(TextFieldKind::NewProfileName);
+            }
+            HitId::NewProfCancelBtn | HitId::NewProfBackdrop => { self.new_profile_modal = None; self.focused_field = None; }
+            HitId::NewProfCreateBtn => {
+                let raw = self.new_profile_modal.take().unwrap_or_default();
+                let created = self.engine.create_profile(&raw);
+                self.focused_field = None;
+                self.in_profile = true;
+                self.editing_zone = false;
+                self.scroll_y = 0.0;
+                self.engine.set_notice(format!("Created profile \"{created}\"."), true);
+            }
+            HitId::ProfileCard(i) => {
+                if let Some(name) = self.profile_list_names.get(i).cloned() {
+                    self.engine.load_profile_for_edit(&name);
+                    self.in_profile = true;
+                    self.editing_zone = false;
+                    self.scroll_y = 0.0;
+                }
+            }
+            HitId::ProfileToggle(i) => {
+                if let Some(name) = self.profile_list_names.get(i).cloned() {
+                    self.engine.toggle_profile_active(&name);
+                }
+            }
+            HitId::ProfileDupBtn(i) => {
+                if let Some(name) = self.profile_list_names.get(i).cloned() {
+                    let _ = self.engine.duplicate_profile(&name);
+                }
+            }
+            HitId::ProfileDelBtn(i) => {
+                if let Some(name) = self.profile_list_names.get(i).cloned() {
+                    let _ = self.engine.delete_profile(&name);
+                }
+            }
             HitId::HeaderRescan => self.engine.scan_hardware(),
             HitId::HeaderAllOff => self.engine.set_all_off(),
             HitId::BackToDevices => self.editing_zone = false,
@@ -2573,10 +2794,14 @@ impl AppState {
                         self.engine.apply_preset("Spider Red & Cyan");
                     }
                 }
+                if self.engine.user_profile_names().is_empty() {
+                    let _ = self.engine.create_profile("Default");
+                }
+                self.in_profile = has_any;
                 self.page = Page::Devices;
                 self.scroll_y = 0.0;
             }
-            HitId::PresetNameBox | HitId::WizNameBox | HitId::WizSearchBox => {}
+            HitId::NewProfNameBox | HitId::PresetNameBox | HitId::WizNameBox | HitId::WizSearchBox => {}
         }
         self.engine.refresh_frames_now();
         self.update_tray_tooltip();
@@ -2766,12 +2991,20 @@ pub unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
                 let target = match field {
                     TextFieldKind::SidebarSearch => Some(&mut app.search_query),
                     TextFieldKind::PresetName => Some(&mut app.preset_name_input),
+                    TextFieldKind::NewProfileName => app.new_profile_modal.as_mut(),
                     TextFieldKind::WizardName => app.wizard.as_mut().map(|w| &mut w.custom_name),
                     TextFieldKind::WizardSearch => app.wizard.as_mut().map(|w| { w.list_scroll = 0; &mut w.search }),
                 };
                 if let Some(buf) = target {
                     if ch == 8 { buf.pop(); }
-                    else if ch == 13 && field == TextFieldKind::PresetName {
+                    else if ch == 13 && field == TextFieldKind::NewProfileName {
+                        let raw = app.new_profile_modal.take().unwrap_or_default();
+                        let _ = app.engine.create_profile(&raw);
+                        app.focused_field = None;
+                        app.in_profile = true;
+                        app.editing_zone = false;
+                        app.scroll_y = 0.0;
+                    } else if ch == 13 && field == TextFieldKind::PresetName {
                         let n = buf.trim().to_string();
                         if !n.is_empty() { app.engine.save_custom_preset(&n); app.selected_preset = n; buf.clear(); app.focused_field = None; }
                     } else if ch >= 32 && ch != 127 && buf.len() < 40 && let Some(c) = char::from_u32(ch as u32) {
@@ -2789,6 +3022,7 @@ pub unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
                 app.invalidate();
             } else if wparam.0 == 0x1B {
                 if app.dropdown.is_some() { app.dropdown = None; }
+                else if app.new_profile_modal.is_some() { app.new_profile_modal = None; app.focused_field = None; }
                 else if app.wizard.is_some() { app.close_wizard(); }
                 else if app.discovery.is_some() { app.discovery = None; }
                 else if !app.search_query.is_empty() && app.focused_field == Some(TextFieldKind::SidebarSearch) { app.search_query.clear(); }
@@ -2944,6 +3178,8 @@ mod preview_tests {
             let hbm = CreateDIBSection(Some(hdc), &bmi, DIB_RGB_COLORS, &mut bits, None, 0).unwrap();
             let old = SelectObject(hdc, hbm.into());
 
+            app.engine.create_profile("Gaming");
+            app.in_profile = true;
             let snaps = [
                 (Page::Devices, false, "wr_devices.bmp"),
                 (Page::Devices, true, "wr_editor.bmp"),
@@ -2957,7 +3193,22 @@ mod preview_tests {
                 app.render_to_dc(hdc);
                 save_bmp(&format!("{out_dir}\\{name}"), w, h, std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize));
             }
+            app.in_profile = false;
+            app.page = Page::Devices;
+            app.editing_zone = false;
+            app.scroll_y = 0.0;
+            app.render_to_dc(hdc);
+            save_bmp(&format!("{out_dir}\\wr_profiles_one.bmp"), w, h, std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize));
+            let _ = app.engine.duplicate_profile("Gaming");
+            let _ = app.engine.create_profile("Night Stealth");
+            app.engine.load_profile_for_edit("Gaming");
+            app.render_to_dc(hdc);
+            save_bmp(&format!("{out_dir}\\wr_profiles_multi.bmp"), w, h, std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize));
+            app.engine.delete_profile("Gaming");
+            app.engine.delete_profile("Gaming Copy");
+            app.engine.delete_profile("Night Stealth");
             app.engine.inject_mock_controllers(Vec::new(), SystemHardwareInfo { motherboard_name: "Generic PC".into(), gpu_name: "Integrated Graphics".into() });
+            app.in_profile = false;
             app.page = Page::Devices;
             app.editing_zone = false;
             app.scroll_y = 0.0;

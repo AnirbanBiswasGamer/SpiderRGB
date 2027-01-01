@@ -230,6 +230,7 @@ pub struct StateFileModel {
     pub zone_overrides: HashMap<String, ZoneOverride>,
     pub components: HashMap<String, ComponentConfig>,
     pub custom_presets: HashMap<String, HashMap<String, ComponentConfig>>,
+    pub active_profile_name: Option<String>,
 }
 
 impl Default for StateFileModel {
@@ -260,6 +261,7 @@ impl Default for StateFileModel {
             zone_overrides: HashMap::new(),
             components: HashMap::new(),
             custom_presets: HashMap::new(),
+            active_profile_name: None,
         }
     }
 }
@@ -504,6 +506,11 @@ impl EngineCore {
     }
 
     fn save_snapshot(&mut self, state_path: &PathBuf) {
+        if let Some(active) = self.state.active_profile_name.clone()
+            && self.state.custom_presets.contains_key(&active)
+        {
+            self.state.custom_presets.insert(active, self.state.components.clone());
+        }
         self.state_dirty = false;
         self.state.schema_version = CURRENT_SCHEMA_VERSION;
         let Ok(json) = serde_json::to_string_pretty(&self.state) else {
@@ -930,6 +937,158 @@ impl RgbEngine {
         c.state.custom_presets.insert(trimmed.to_string(), data);
         c.save_snapshot(&self.state_path);
         true
+    }
+
+    pub fn user_profile_names(&self) -> Vec<String> {
+        let c = self.core.0.lock().unwrap();
+        let mut names: Vec<String> = c
+            .state
+            .custom_presets
+            .keys()
+            .filter(|k| !BUILT_IN_PRESET_NAMES.contains(&k.as_str()))
+            .cloned()
+            .collect();
+        names.sort_by_key(|a| a.to_ascii_lowercase());
+        names
+    }
+
+    pub fn profile_preview_colors(&self, name: &str) -> Vec<RgbColor> {
+        let c = self.core.0.lock().unwrap();
+        let Some(map) = c.state.custom_presets.get(name) else {
+            return vec![self.preset_preview_color_locked(&c, name)];
+        };
+        let mut cols = Vec::new();
+        for z in &c.zones {
+            if let Some(cfg) = map.get(&z.id)
+                && cfg.mode != EffectType::Off
+            {
+                cols.push(cfg.primary_color);
+                if cols.len() >= 6 {
+                    break;
+                }
+            }
+        }
+        if cols.is_empty() {
+            cols.push(RgbColor::new(72, 82, 102));
+        }
+        cols
+    }
+
+    fn preset_preview_color_locked(&self, c: &EngineCore, name: &str) -> RgbColor {
+        if let Some(p) = c.resolve_preset(name) {
+            for z in &c.zones {
+                if let Some(cfg) = p.get(&z.id)
+                    && cfg.mode != EffectType::Off
+                {
+                    return cfg.primary_color;
+                }
+            }
+        }
+        RgbColor::new(92, 106, 128)
+    }
+
+    pub fn create_profile(&self, raw_name: &str) -> String {
+        let mut c = self.core.0.lock().unwrap();
+        let trimmed = raw_name.trim();
+        let base = if trimmed.is_empty() || BUILT_IN_PRESET_NAMES.contains(&trimmed) {
+            let mut n = 1usize;
+            loop {
+                let cand = if n == 1 { "Default".to_string() } else { format!("Profile {n}") };
+                if !c.state.custom_presets.contains_key(&cand) {
+                    break cand;
+                }
+                n += 1;
+            }
+        } else {
+            trimmed.to_string()
+        };
+        let snap = c.state.components.clone();
+        c.state.custom_presets.insert(base.clone(), snap);
+        c.state.active_profile_name = Some(base.clone());
+        c.save_snapshot(&self.state_path);
+        base
+    }
+
+    pub fn load_profile_for_edit(&self, name: &str) -> bool {
+        let mut c = self.core.0.lock().unwrap();
+        let Some(data) = c.state.custom_presets.get(name).cloned() else {
+            return false;
+        };
+        let zones_snap: Vec<(String, usize)> = c.zones.iter().map(|z| (z.id.clone(), z.led_count)).collect();
+        for (zid, count) in zones_snap {
+            if let Some(src) = data.get(&zid) {
+                let mut clone = src.clone();
+                clone.ensure_led_count(count);
+                c.state.components.insert(zid, clone);
+            }
+        }
+        c.state.active_profile_name = Some(name.to_string());
+        c.save_snapshot(&self.state_path);
+        c.wake_seq = c.wake_seq.wrapping_add(1);
+        self.core.1.notify_all();
+        true
+    }
+
+    pub fn toggle_profile_active(&self, name: &str) {
+        let is_currently_on = {
+            let c = self.core.0.lock().unwrap();
+            c.state.lighting_enabled && c.state.active_profile_name.as_deref() == Some(name)
+        };
+        if is_currently_on {
+            let mut c = self.core.0.lock().unwrap();
+            c.state.lighting_enabled = false;
+            for v in c.off_sent.values_mut() {
+                *v = false;
+            }
+            c.save_snapshot(&self.state_path);
+            c.wake_seq = c.wake_seq.wrapping_add(1);
+            self.core.1.notify_all();
+            if let Ok(mut a) = self.audio.lock() {
+                a.stop();
+            }
+            return;
+        }
+        if !self.load_profile_for_edit(name) {
+            return;
+        }
+        self.ensure_lighting_ready(false);
+        if self.all_zones_off() {
+            let _ = self.apply_preset("Spider Red & Cyan");
+            let mut c = self.core.0.lock().unwrap();
+            c.state.active_profile_name = Some(name.to_string());
+            c.save_snapshot(&self.state_path);
+        }
+    }
+
+    pub fn duplicate_profile(&self, src: &str) -> Option<String> {
+        let mut c = self.core.0.lock().unwrap();
+        let data = c.state.custom_presets.get(src)?.clone();
+        let mut n = 1usize;
+        let name = loop {
+            let cand = if n == 1 { format!("{src} Copy") } else { format!("{src} Copy {n}") };
+            if !c.state.custom_presets.contains_key(&cand) {
+                break cand;
+            }
+            n += 1;
+        };
+        c.state.custom_presets.insert(name.clone(), data);
+        c.save_snapshot(&self.state_path);
+        Some(name)
+    }
+
+    pub fn delete_profile(&self, name: &str) -> bool {
+        let mut c = self.core.0.lock().unwrap();
+        let removed = c.state.custom_presets.remove(name).is_some();
+        if removed {
+            if c.state.active_profile_name.as_deref() == Some(name) {
+                c.state.active_profile_name = None;
+                c.state.lighting_enabled = false;
+            }
+            c.save_snapshot(&self.state_path);
+            c.wake_seq = c.wake_seq.wrapping_add(1);
+            self.core.1.notify_all();
+        }
+        removed
     }
 
     pub fn preset_preview_color(&self, name: &str) -> RgbColor {

@@ -124,6 +124,7 @@ enum IconGlyph {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DropdownKind {
     EffectMode,
+    GlobalEffect,
     PresetList,
     IdleTelemetry,
     MediaFocusPreset,
@@ -179,6 +180,8 @@ enum HitId {
     // Themes & Music
     PresetCombo,
     LoadPresetBtn,
+    GlobalEffectCombo,
+    ApplyGlobalEffectBtn,
     PresetNameBox,
     SavePresetBtn,
     DupPresetBtn,
@@ -371,6 +374,7 @@ pub struct AppState {
     // Inputs & overlays
     search_query: String,
     selected_preset: String,
+    global_effect: EffectType,
     preset_name_input: String,
     focused_field: Option<TextFieldKind>,
     flash_status: Option<(String, bool)>,
@@ -543,6 +547,7 @@ impl AppState {
             controller_list_ids: Vec::new(),
             search_query: String::new(),
             selected_preset: "Spider Red & Cyan".into(),
+            global_effect: EffectType::RainbowWave,
             preset_name_input: String::new(),
             focused_field: None,
             flash_status: None,
@@ -1630,7 +1635,15 @@ impl AppState {
             self.draw_text(rt, br, msg, &self.fonts.small, RectF::new(sx, tc.y + 144.0, (tc.x + tc.w - 18.0 - sx).max(80.0), 30.0), if *ok { rgba(110, 231, 183, 1.0) } else { rgba(254, 243, 199, 1.0) }, DWRITE_TEXT_ALIGNMENT_LEADING);
         }
 
-        let mc = RectF::new(area.x, tc.y + tc.h + 16.0, area.w, 120.0);
+        let ec = RectF::new(area.x, tc.y + tc.h + 16.0, area.w, 80.0);
+        self.fill_card(rt, br, ec, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
+        self.draw_icon_badge(rt, br, ec.x + 18.0, ec.y + 23.0, 34.0, RgbColor::new(56, 189, 248), IconGlyph::Spark);
+        self.draw_text(rt, br, "Apply effect to all devices", &self.fonts.card_title, RectF::new(ec.x + 64.0, ec.y + 20.0, 260.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, "Every zone supports all 12 effects (strips, rings, fans, GPUs, mice & bridged).", &self.fonts.small, RectF::new(ec.x + 64.0, ec.y + 41.0, ec.w - 436.0, 18.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_combo(rt, br, RectF::new(ec.x + ec.w - 356.0, ec.y + 22.0, 224.0, 36.0), self.global_effect.label(), HitId::GlobalEffectCombo);
+        self.draw_glass_button(rt, br, RectF::new(ec.x + ec.w - 124.0, ec.y + 22.0, 106.0, 36.0), "Apply to all", 1, HitId::ApplyGlobalEffectBtn);
+
+        let mc = RectF::new(area.x, ec.y + ec.h + 16.0, area.w, 120.0);
         self.fill_card(rt, br, mc, 12.0, c4(GLASS_CARD), c4(GLASS_BORDER));
         self.draw_icon_badge(rt, br, mc.x + 18.0, mc.y + 13.0, 34.0, RgbColor::new(232, 76, 110), IconGlyph::Music);
         self.draw_text(rt, br, "Music reactive", &self.fonts.card_title, RectF::new(mc.x + 64.0, mc.y + 11.0, mc.w - 150.0, 20.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
@@ -2224,6 +2237,7 @@ impl AppState {
     fn open_dropdown(&mut self, kind: DropdownKind) {
         let anchor_id = match kind {
             DropdownKind::EffectMode => HitId::ModeCombo,
+            DropdownKind::GlobalEffect => HitId::GlobalEffectCombo,
             DropdownKind::PresetList => HitId::PresetCombo,
             DropdownKind::IdleTelemetry => HitId::IdleTelemetryCombo,
             DropdownKind::MediaFocusPreset => HitId::MediaFocusCombo,
@@ -2247,6 +2261,9 @@ impl AppState {
             DropdownKind::EffectMode => {
                 let cur = self.selected_zone.as_deref().and_then(|id| st.components.get(id)).map(|c| c.mode).unwrap_or(EffectType::Off);
                 (EffectType::ALL.iter().map(|(_, l)| (l.to_string(), None)).collect(), EffectType::ALL.iter().position(|(m, _)| *m == cur).unwrap_or(0))
+            }
+            DropdownKind::GlobalEffect => {
+                (EffectType::ALL.iter().map(|(_, l)| (l.to_string(), None)).collect(), EffectType::ALL.iter().position(|(m, _)| *m == self.global_effect).unwrap_or(0))
             }
             DropdownKind::PresetList => {
                 let items: Vec<_> = self.engine.get_preset_names().into_iter().map(|n| (n, None)).collect();
@@ -2392,6 +2409,8 @@ impl AppState {
             }
             HitId::PresetCombo => { if !was_dd { self.open_dropdown(DropdownKind::PresetList); } }
             HitId::LoadPresetBtn => { let n = self.selected_preset.clone(); self.engine.apply_preset(&n); }
+            HitId::GlobalEffectCombo => { if !was_dd { self.open_dropdown(DropdownKind::GlobalEffect); } }
+            HitId::ApplyGlobalEffectBtn => self.engine.apply_effect_to_all(self.global_effect),
             HitId::SavePresetBtn => {
                 let n = self.preset_name_input.trim().to_string();
                 if n.is_empty() {
@@ -2446,11 +2465,9 @@ impl AppState {
             HitId::MusicToggle => self.engine.update_state(|s| s.music_reactive_enabled = !s.music_reactive_enabled),
             HitId::QuickMusic(i) => {
                 let modes = [EffectType::MusicSpectrum, EffectType::MusicBassPulse, EffectType::MusicMeter];
-                if let Some(&m) = modes.get(i) && let Some(z) = self.selected_zone.clone() {
-                    self.engine.ensure_lighting_ready(true);
-                    self.engine.update_component(&z, true, |c| c.mode = m);
-                    self.page = Page::Devices;
-                    self.editing_zone = true;
+                if let Some(&m) = modes.get(i) {
+                    self.global_effect = m;
+                    self.engine.apply_effect_to_all(m);
                 }
             }
             HitId::ProgToggle => self.engine.update_state(|s| s.auto_case_progress_overlay = !s.auto_case_progress_overlay),
@@ -2549,6 +2566,11 @@ impl AppState {
                             if let Some(&(m, _)) = EffectType::ALL.get(idx) && let Some(z) = self.selected_zone.clone() {
                                 if m != EffectType::Off { self.engine.ensure_lighting_ready(m.is_music()); self.last_active_mode.insert(z.clone(), m); }
                                 self.engine.update_component(&z, true, |c| c.mode = m);
+                            }
+                        }
+                        DropdownKind::GlobalEffect => {
+                            if let Some(&(m, _)) = EffectType::ALL.get(idx) {
+                                self.global_effect = m;
                             }
                         }
                         DropdownKind::PresetList => {

@@ -1332,6 +1332,54 @@ impl RgbEngine {
         true
     }
 
+    pub fn apply_effect_to_all(&self, mode: EffectType) {
+        let is_off = mode == EffectType::Off;
+        let is_music = mode.is_music();
+        let defaulted;
+        {
+            let mut c = self.core.0.lock().unwrap();
+            c.push_undo();
+            let targets: Vec<(String, usize)> = c
+                .zones
+                .iter()
+                .filter(|z| !z.hidden)
+                .map(|z| (z.id.clone(), z.led_count))
+                .collect();
+            for (zid, count) in targets {
+                let entry = c
+                    .state
+                    .components
+                    .entry(zid)
+                    .or_insert_with(ComponentConfig::off);
+                entry.mode = mode;
+                entry.ensure_led_count(count);
+            }
+            c.state.lighting_enabled = !is_off;
+            defaulted = if !is_off { c.ensure_controllers_defaulted() } else { false };
+            if is_music {
+                c.state.music_reactive_enabled = true;
+            }
+            for v in c.off_sent.values_mut() {
+                *v = false;
+            }
+            c.save_snapshot(&self.state_path);
+            c.wake_seq = c.wake_seq.wrapping_add(1);
+            self.core.1.notify_all();
+        }
+        if defaulted
+            && let Ok(mut h) = self.hw.lock()
+        {
+            for ctrl in &mut h.controllers {
+                ctrl.invalidate_cache();
+            }
+        }
+        if is_off
+            && let Ok(mut a) = self.audio.lock()
+        {
+            a.stop();
+        }
+    }
+
     pub fn set_all_off(&self) {
         self.progress.stop_demo();
         {

@@ -10,60 +10,70 @@
 <body>
   <header class="nav">
     <div class="container nav-inner">
-      <a class="brand" href="index.html">
-        <img src="assets/SpiderRGB.png" alt="SpiderRGB logo" />
-        <span>SpiderRGB</span>
-      </a>
-      <nav class="nav-links">
-        <a href="index.html">Home</a>
-        <a href="supported.html">Supported Devices</a>
-        <a class="active" href="request.html">Request Support</a>
-        <a href="https://github.com/AnirbanBiswasGamer/SpiderRGB" target="_blank" rel="noopener">GitHub</a>
-      </nav>
+      <div class="nav-left">
+        <a class="brand" href="index.html">
+          <img src="assets/SpiderRGB.png" alt="SpiderRGB" />
+          <span>SpiderRGB</span>
+        </a>
+        <nav class="nav-links">
+          <a href="supported.html">Supported Devices</a>
+          <a class="active" href="request.html">Request Support</a>
+          <a href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases" target="_blank" rel="noopener">
+            Download <span class="nav-tag">Portable</span>
+          </a>
+        </nav>
+      </div>
+      <div class="nav-right">
+        <a class="icon-link" href="https://github.com/AnirbanBiswasGamer/SpiderRGB" target="_blank" rel="noopener" aria-label="GitHub">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55 0-.27-.01-1.17-.02-2.12-3.2.69-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a10.96 10.96 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.55C20.21 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5z"/></svg>
+        </a>
+        <a class="btn btn-primary btn-sm" href="supported.html">View Catalog</a>
+      </div>
     </div>
   </header>
 
   <main class="container">
     <section class="page-head">
+      <div class="eyebrow">Community hardware requests</div>
       <h1>Request Device Support</h1>
       <p>
-        Run a passive scan with SpiderRGB, drop the sanitized <code>spiderrgb_probe.json</code> below, and open a pre-filled GitHub issue. No personal paths, usernames, or serial numbers are ever included.
+        Run a passive scan, drop your sanitized <code>spiderrgb_probe.json</code> below, and open a pre-filled GitHub issue. No usernames, file paths, or serial numbers are ever collected.
       </p>
     </section>
 
     <section class="grid-3">
       <div class="card">
-        <span class="pill pill-blue">Step 1</span>
+        <span class="pill pill-green">Step 1</span>
         <h3 class="mt-2">Run passive probe</h3>
-        <p>Run <code>SpiderRGB.exe --probe</code> (or click <strong>Export report</strong> inside Help &amp; diagnostics).</p>
+        <p class="mt-2" style="color:var(--sub); font-size:0.9rem;">Run <code>SpiderRGB.exe --probe</code> or click <strong>Export report</strong> inside Help &amp; diagnostics.</p>
       </div>
       <div class="card">
-        <span class="pill pill-blue">Step 2</span>
+        <span class="pill pill-green">Step 2</span>
         <h3 class="mt-2">Inspect scan JSON</h3>
-        <p>Drop <code>spiderrgb_probe.json</code> below to see which devices are supported vs. missing.</p>
+        <p class="mt-2" style="color:var(--sub); font-size:0.9rem;">Drop <code>spiderrgb_probe.json</code> below to review every detected USB/GPU candidate locally in your browser.</p>
       </div>
       <div class="card">
-        <span class="pill pill-blue">Step 3</span>
+        <span class="pill pill-green">Step 3</span>
         <h3 class="mt-2">Submit to GitHub</h3>
-        <p>Review the generated report and click once to open a pre-filled <code>hardware</code> request issue.</p>
+        <p class="mt-2" style="color:var(--sub); font-size:0.9rem;">Click once to open a pre-filled <code>hardware</code> request issue with your sanitized report.</p>
       </div>
     </section>
 
-    <section class="section">
+    <section class="mt-3">
       <div id="dropzone" class="dropzone" tabindex="0">
         <h3>Drop <code>spiderrgb_probe.json</code> here</h3>
-        <p>or click to choose the file generated beside <code>SpiderRGB.exe</code></p>
+        <p>or click to pick the file generated beside <code>SpiderRGB.exe</code></p>
         <input id="file-input" type="file" accept=".json,application/json" class="hidden" />
       </div>
 
       <div id="probe-results" class="mt-3 hidden">
-        <div class="card">
-          <div class="section-head" style="margin-bottom:12px;">
+        <div class="brand-group" style="padding:18px;">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; margin-bottom:14px;">
             <div>
               <h3>Scan summary</h3>
-              <p id="probe-meta" class="lead"></p>
+              <p id="probe-meta" style="color:var(--sub); font-size:0.88rem;"></p>
             </div>
-            <button id="submit-probe-btn" class="btn btn-primary" type="button">Submit to GitHub</button>
+            <button id="submit-probe-btn" class="btn btn-primary btn-sm" type="button">Submit to GitHub →</button>
           </div>
           <div class="table-wrap">
             <table>
@@ -79,17 +89,17 @@
               <tbody id="probe-tbody"></tbody>
             </table>
           </div>
-          <p id="probe-note" class="mt-2" style="font-size:0.85rem; color:var(--muted);">
-            Your file is parsed 100% locally in your browser — nothing is uploaded until you submit the GitHub issue.
+          <p class="mt-2" style="font-size:0.82rem; color:var(--muted);">
+            Parsed 100% locally in your browser — nothing leaves your machine until you submit the GitHub issue.
           </p>
         </div>
       </div>
     </section>
 
-    <section class="section">
+    <section class="mt-3" style="margin-bottom:56px;">
       <div class="card">
         <h3>Manual device request</h3>
-        <p style="font-size:0.9rem;">Adding an ARGB fan/strip/AIO LED count or a device without a JSON probe? Fill this out instead.</p>
+        <p style="color:var(--sub); font-size:0.9rem; margin-top:4px;">Need an ARGB fan/strip LED count added, or don't have a probe JSON handy?</p>
         <div class="form-grid">
           <div class="field">
             <label for="m-type">Device type</label>
@@ -119,15 +129,17 @@
           <textarea id="m-notes" rows="3" placeholder="Does it work with OpenRGB? How many zones/headers does it have?"></textarea>
         </div>
         <div class="mt-3">
-          <button id="submit-manual-btn" class="btn btn-primary" type="button">Open GitHub Hardware Request</button>
+          <button id="submit-manual-btn" class="btn btn-primary" type="button">Open GitHub Hardware Request →</button>
         </div>
       </div>
     </section>
   </main>
 
   <footer class="container footer">
-    <span>SpiderRGB Device Support Portal — powered by GitHub Pages &amp; GitHub Issues</span>
-    <a href="supported.html">← Back to Supported Devices</a>
+    <div class="footer-bottom" style="border-top:none; padding-top:0;">
+      <span>SpiderRGB Device Support Portal</span>
+      <a href="supported.html" style="color:var(--green);">← Back to Supported Devices</a>
+    </div>
   </footer>
 
   <script>
@@ -140,9 +152,9 @@
 
     function statusBadge(st, compat) {
       const c = (compat || '').toLowerCase();
-      if (c === 'tested' || c === 'verified') return `<span class="pill pill-green">${esc(compat)}</span>`;
-      if (c === 'experimental') return `<span class="pill pill-amber">Experimental</span>`;
-      if (st === 'ready') return `<span class="pill pill-green">Ready</span>`;
+      if (c === 'tested' || c === 'verified') return `<span class="pill pill-green">✓ ${esc(compat)}</span>`;
+      if (c === 'experimental') return `<span class="pill pill-amber">● Experimental</span>`;
+      if (st === 'ready') return `<span class="pill pill-green">✓ Ready</span>`;
       return `<span class="pill pill-red">${esc(compat || st || 'Unsupported')}</span>`;
     }
 
@@ -159,7 +171,7 @@
         <tr>
           <td>${esc(c.kind)}</td>
           <td><code>${esc(c.identifier)}</code></td>
-          <td><code>${esc(c.usage_page)}:${esc(c.usage)} • in:${c.input_len} out:${c.output_len} feat:${c.feature_len}</code></td>
+          <td class="notes"><code>${esc(c.usage_page)}:${esc(c.usage)} • in:${c.input_len} out:${c.output_len} feat:${c.feature_len}</code></td>
           <td>${esc(c.matched_driver || 'None')}</td>
           <td>${statusBadge(c.status, c.compatibility)}</td>
         </tr>

@@ -10,33 +10,57 @@
 <body>
   <header class="nav">
     <div class="container nav-inner">
-      <a class="brand" href="index.html">
-        <img src="assets/SpiderRGB.png" alt="SpiderRGB logo" />
-        <span>SpiderRGB</span>
-      </a>
-      <nav class="nav-links">
-        <a href="index.html">Home</a>
-        <a class="active" href="supported.html">Supported Devices</a>
-        <a href="request.html">Request Support</a>
-        <a href="https://github.com/AnirbanBiswasGamer/SpiderRGB" target="_blank" rel="noopener">GitHub</a>
-      </nav>
+      <div class="nav-left">
+        <a class="brand" href="index.html">
+          <img src="assets/SpiderRGB.png" alt="SpiderRGB" />
+          <span>SpiderRGB</span>
+        </a>
+        <nav class="nav-links">
+          <a class="active" href="supported.html">Supported Devices</a>
+          <a href="request.html">Request Support</a>
+          <a href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases" target="_blank" rel="noopener">
+            Download <span class="nav-tag">Portable</span>
+          </a>
+        </nav>
+      </div>
+      <div class="nav-right">
+        <a class="icon-link" href="https://github.com/AnirbanBiswasGamer/SpiderRGB" target="_blank" rel="noopener" aria-label="GitHub">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55 0-.27-.01-1.17-.02-2.12-3.2.69-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a10.96 10.96 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.55C20.21 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5z"/></svg>
+        </a>
+        <a class="btn btn-primary btn-sm" href="request.html">+ Request Device</a>
+      </div>
     </div>
   </header>
 
   <main class="container">
     <section class="page-head">
+      <div class="eyebrow">Device catalog</div>
       <h1>Supported Devices</h1>
       <p>
-        Live catalog loaded directly from SpiderRGB's modular JSON files. Native drivers marked <strong>Experimental</strong> need community hardware confirmation before being promoted to Tested/Verified.
+        Which motherboards, GPUs, coolers, peripherals, and ARGB presets work with SpiderRGB — live driver status, protocol details, and LED counts at a glance.
       </p>
+      <div class="head-metrics">
+        <span><strong class="green" id="m-tested">3</strong> tested</span>
+        <span>·</span>
+        <span><strong id="m-exp">3</strong> experimental</span>
+        <span>·</span>
+        <span><strong id="m-total">82</strong> ARGB presets</span>
+      </div>
     </section>
 
-    <div class="toolbar">
-      <div class="tabs" role="tablist">
-        <button class="tab active" id="tab-drivers" type="button">Native Drivers &amp; Bridges</button>
-        <button class="tab" id="tab-models" type="button">ARGB Hardware DB</button>
+    <div class="tabs" role="tablist">
+      <button class="tab active" id="tab-drivers" type="button">Native Drivers <span class="cnt" id="cnt-drivers">6</span></button>
+      <button class="tab" id="tab-models" type="button">ARGB Hardware DB <span class="cnt" id="cnt-models">82</span></button>
+    </div>
+
+    <div class="filter-bar">
+      <div class="filter-search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="search" type="search" placeholder="Search by brand, model, or protocol…" />
       </div>
-      <input class="input grow" id="search" type="search" placeholder="Search brand, model, chipset, or VID:PID..." />
+      <select id="brand-filter">
+        <option value="">All brands</option>
+      </select>
       <select id="cat-filter" class="hidden">
         <option value="">All categories</option>
         <option value="Fan">Fans</option>
@@ -45,120 +69,237 @@
         <option value="AIO">AIO Coolers</option>
         <option value="12V">12V RGB</option>
       </select>
-      <a class="btn btn-sm btn-primary" href="request.html">+ Request Device</a>
+      <span class="filter-count" id="result-count">0 items</span>
     </div>
 
-    <section id="panel-drivers">
-      <div class="grid-2" id="drivers-grid"></div>
-    </section>
+    <div class="tag-row" id="tag-row"></div>
 
-    <section id="panel-models" class="hidden">
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Brand</th>
-              <th>Model</th>
-              <th>Category</th>
-              <th>LEDs</th>
-              <th>ID</th>
-            </tr>
-          </thead>
-          <tbody id="models-body"></tbody>
-        </table>
+    <details class="legend" open>
+      <summary>What do the tags mean?</summary>
+      <div class="legend-grid">
+        <div class="legend-item">
+          <span class="pill pill-green">Tested</span>
+          <span>Confirmed working on physical hardware with a native driver</span>
+        </div>
+        <div class="legend-item">
+          <span class="pill pill-amber">Experimental</span>
+          <span>Driver implemented — needs community hardware validation</span>
+        </div>
+        <div class="legend-item">
+          <span class="pill pill-teal">Needs Bridge</span>
+          <span>Supported via the optional OpenRGB SDK Server bridge (500+ devices)</span>
+        </div>
+        <div class="legend-item">
+          <span class="pill pill-blue">Preset Ready</span>
+          <span>Known LED count included in the Setup Wizard for passive 5V ARGB headers</span>
+        </div>
       </div>
-      <p id="models-empty" class="mt-2 hidden" style="color:var(--muted);">No models match your search.</p>
-    </section>
+    </details>
+
+    <section id="list-container"></section>
   </main>
 
   <footer class="container footer">
-    <span>Data source: <code>compatibility.json</code> &amp; <code>hardware_db.json</code></span>
-    <a href="request.html">Missing your device? Submit a probe report →</a>
+    <div class="footer-bottom" style="border-top:none; padding-top:0;">
+      <span>Loaded live from <code>compatibility.json</code> &amp; <code>hardware_db.json</code></span>
+      <a href="request.html" style="color:var(--green);">Missing your device? Submit a probe report →</a>
+    </div>
   </footer>
 
   <script>
     let drivers = [];
     let models = [];
     let activeTab = 'drivers';
+    let activeStatus = 'all';
 
-    function statusPill(status) {
-      const s = (status || '').toLowerCase();
-      if (s === 'verified' || s === 'tested') return `<span class="pill pill-green">${s.charAt(0).toUpperCase() + s.slice(1)}</span>`;
-      if (s === 'experimental') return `<span class="pill pill-amber">Experimental</span>`;
-      return `<span class="pill pill-muted">${status || 'Unknown'}</span>`;
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
     }
 
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    function driverStatusKey(d) {
+      if ((d.supported_features || []).includes('external-service')) return 'bridge';
+      const s = (d.status || '').toLowerCase();
+      if (s === 'verified' || s === 'tested') return 'tested';
+      return 'experimental';
     }
 
-    function renderDrivers() {
-      const q = document.getElementById('search').value.trim().toLowerCase();
-      const grid = document.getElementById('drivers-grid');
-      const filtered = drivers.filter(d =>
-        !q || [d.display_name, d.driver_family, d.match, d.status, ...(d.supported_features || [])]
-          .join(' ').toLowerCase().includes(q)
-      );
-      if (!filtered.length) {
-        grid.innerHTML = `<div class="card"><p style="color:var(--muted)">No matching drivers found.</p></div>`;
+    function driverBadge(key) {
+      if (key === 'tested') return `<span class="pill pill-green">✓ Tested</span>`;
+      if (key === 'bridge') return `<span class="pill pill-teal">⇄ Needs Bridge</span>`;
+      return `<span class="pill pill-amber">● Experimental</span>`;
+    }
+
+    function populateBrandFilter() {
+      const sel = document.getElementById('brand-filter');
+      const brands = new Set();
+      if (activeTab === 'drivers') {
+        drivers.forEach(d => brands.add(d.driver_family));
+      } else {
+        models.filter(m => m.id !== 'unused').forEach(m => brands.add(m.brand));
+      }
+      const prev = sel.value;
+      sel.innerHTML = `<option value="">All brands</option>` +
+        Array.from(brands).sort().map(b => `<option value="${esc(b)}">${esc(b)}</option>`).join('');
+      if (brands.has(prev)) sel.value = prev;
+    }
+
+    function renderTags() {
+      const row = document.getElementById('tag-row');
+      if (activeTab !== 'drivers') {
+        row.innerHTML = '';
+        row.classList.add('hidden');
         return;
       }
-      grid.innerHTML = filtered.map(d => `
-        <article class="card">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:8px;">
-            <h3>${escapeHtml(d.display_name)}</h3>
-            ${statusPill(d.status)}
-          </div>
-          <p><code>${escapeHtml(d.match)}</code></p>
-          <div class="chips">
-            ${(d.supported_features || []).map(f => `<span class="pill pill-blue">${escapeHtml(f)}</span>`).join('')}
-          </div>
-          ${(d.known_limitations && d.known_limitations.length)
-            ? `<p class="mt-2" style="font-size:0.84rem; color:var(--muted);">Notes: ${escapeHtml(d.known_limitations.join(' • '))}</p>`
-            : ''}
-        </article>
+      row.classList.remove('hidden');
+      const counts = { all: drivers.length, tested: 0, experimental: 0, bridge: 0 };
+      drivers.forEach(d => counts[driverStatusKey(d)]++);
+      const defs = [
+        ['all', 'All', null],
+        ['tested', 'Tested', 'var(--green)'],
+        ['experimental', 'Experimental', 'var(--amber)'],
+        ['bridge', 'Needs Bridge', 'var(--teal)'],
+      ];
+      row.innerHTML = defs.map(([k, lbl, dot]) => `
+        <button class="tag-pill ${activeStatus === k ? 'active' : ''}" data-status="${k}" type="button">
+          ${dot ? `<span class="tag-dot" style="background:${dot}"></span>` : ''}
+          <span>${lbl}</span>
+          <span class="cnt">${counts[k]}</span>
+        </button>
       `).join('');
+      row.querySelectorAll('.tag-pill').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeStatus = btn.dataset.status;
+          renderTags();
+          renderList();
+        });
+      });
     }
 
-    function renderModels() {
+    function renderList() {
       const q = document.getElementById('search').value.trim().toLowerCase();
+      const brand = document.getElementById('brand-filter').value;
       const cat = document.getElementById('cat-filter').value;
-      const body = document.getElementById('models-body');
-      const empty = document.getElementById('models-empty');
-      const filtered = models.filter(m => {
-        if (m.id === 'unused') return false;
-        if (cat && m.category !== cat) return false;
-        if (!q) return true;
-        return [m.brand, m.model, m.category, m.id].join(' ').toLowerCase().includes(q);
-      });
-      body.innerHTML = filtered.map(m => `
-        <tr>
-          <td><strong>${escapeHtml(m.brand)}</strong></td>
-          <td>${escapeHtml(m.model)}</td>
-          <td><span class="pill pill-muted">${escapeHtml(m.category)}</span></td>
-          <td>${escapeHtml(m.led_count)}</td>
-          <td><code>${escapeHtml(m.id)}</code></td>
-        </tr>
-      `).join('');
-      empty.classList.toggle('hidden', filtered.length > 0);
+      const cont = document.getElementById('list-container');
+
+      if (activeTab === 'drivers') {
+        const filtered = drivers.filter(d => {
+          const sk = driverStatusKey(d);
+          if (activeStatus !== 'all' && sk !== activeStatus) return false;
+          if (brand && d.driver_family !== brand) return false;
+          if (!q) return true;
+          return [d.display_name, d.driver_family, d.match, d.status, ...(d.supported_features || []), ...(d.known_limitations || [])]
+            .join(' ').toLowerCase().includes(q);
+        });
+        document.getElementById('result-count').textContent = `${filtered.length} driver${filtered.length === 1 ? '' : 's'}`;
+        if (!filtered.length) {
+          cont.innerHTML = `<div class="card"><p style="color:var(--muted)">No matching drivers found.</p></div>`;
+          return;
+        }
+        const groups = {};
+        filtered.forEach(d => {
+          (groups[d.driver_family] ||= []).push(d);
+        });
+        cont.innerHTML = Object.entries(groups).map(([fam, items]) => `
+          <details class="brand-group" open>
+            <summary>
+              <span class="left">▾ ${esc(fam)} <span class="badge-cnt">${items.length}</span></span>
+              <span class="right">${items[0].status === 'tested' ? 'Native tested' : 'Community testing'}</span>
+            </summary>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:28%">Controller</th>
+                    <th style="width:16%">Status</th>
+                    <th>Match / Notes</th>
+                    <th style="width:14%; text-align:right">Features</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${items.map(d => {
+                    const key = driverStatusKey(d);
+                    const lim = (d.known_limitations || []).length ? `<br><span style="color:var(--muted)">${esc(d.known_limitations.join(' • '))}</span>` : '';
+                    return `
+                      <tr>
+                        <td><strong>${esc(d.display_name)}</strong></td>
+                        <td>${driverBadge(key)}</td>
+                        <td class="notes"><code>${esc(d.match)}</code>${lim}</td>
+                        <td class="mono">${(d.supported_features || []).length}</td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        `).join('');
+      } else {
+        const filtered = models.filter(m => {
+          if (m.id === 'unused') return false;
+          if (brand && m.brand !== brand) return false;
+          if (cat && m.category !== cat) return false;
+          if (!q) return true;
+          return [m.brand, m.model, m.category, m.id].join(' ').toLowerCase().includes(q);
+        });
+        document.getElementById('result-count').textContent = `${filtered.length} presets`;
+        if (!filtered.length) {
+          cont.innerHTML = `<div class="card"><p style="color:var(--muted)">No matching presets found.</p></div>`;
+          return;
+        }
+        const groups = {};
+        filtered.forEach(m => {
+          (groups[m.brand] ||= []).push(m);
+        });
+        cont.innerHTML = Object.entries(groups).sort((a, b) => a[0].localeCompare(b[0])).map(([bname, items]) => `
+          <details class="brand-group" open>
+            <summary>
+              <span class="left">▾ ${esc(bname)} <span class="badge-cnt">${items.length}</span></span>
+              <span class="right">ARGB preset</span>
+            </summary>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th style="width:34%">Model</th>
+                    <th style="width:16%">Status</th>
+                    <th>Preset ID / Category</th>
+                    <th style="width:12%; text-align:right">LEDs</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${items.map(m => `
+                    <tr>
+                      <td><strong>${esc(m.model)}</strong></td>
+                      <td><span class="pill pill-blue">Preset Ready</span></td>
+                      <td class="notes"><code>${esc(m.id)}</code> • ${esc(m.category)}</td>
+                      <td class="mono">${esc(m.led_count)}</td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        `).join('');
+      }
     }
 
     function switchTab(tab) {
       activeTab = tab;
+      activeStatus = 'all';
       document.getElementById('tab-drivers').classList.toggle('active', tab === 'drivers');
       document.getElementById('tab-models').classList.toggle('active', tab === 'models');
-      document.getElementById('panel-drivers').classList.toggle('hidden', tab !== 'drivers');
-      document.getElementById('panel-models').classList.toggle('hidden', tab !== 'models');
       document.getElementById('cat-filter').classList.toggle('hidden', tab !== 'models');
-      if (tab === 'drivers') renderDrivers(); else renderModels();
+      document.getElementById('brand-filter').value = '';
+      populateBrandFilter();
+      renderTags();
+      renderList();
     }
 
     document.getElementById('tab-drivers').addEventListener('click', () => switchTab('drivers'));
     document.getElementById('tab-models').addEventListener('click', () => switchTab('models'));
-    document.getElementById('search').addEventListener('input', () => {
-      if (activeTab === 'drivers') renderDrivers(); else renderModels();
-    });
-    document.getElementById('cat-filter').addEventListener('change', renderModels);
+    document.getElementById('search').addEventListener('input', renderList);
+    document.getElementById('brand-filter').addEventListener('change', renderList);
+    document.getElementById('cat-filter').addEventListener('change', renderList);
 
     Promise.all([
       fetch('data/compatibility.json').then(r => r.json()),
@@ -166,11 +307,18 @@
     ]).then(([d, m]) => {
       drivers = d;
       models = m;
-      document.getElementById('tab-models').textContent = `ARGB Hardware DB (${m.filter(x => x.id !== 'unused').length})`;
-      renderDrivers();
-      renderModels();
+      const tested = d.filter(x => driverStatusKey(x) === 'tested').length;
+      const exp = d.filter(x => driverStatusKey(x) !== 'tested').length;
+      const presetCnt = m.filter(x => x.id !== 'unused').length;
+      document.getElementById('m-tested').textContent = tested;
+      document.getElementById('m-exp').textContent = exp;
+      document.getElementById('m-total').textContent = presetCnt;
+      document.getElementById('cnt-drivers').textContent = d.length;
+      document.getElementById('cnt-models').textContent = presetCnt;
+      if (location.hash === '#models') switchTab('models');
+      else switchTab('drivers');
     }).catch(() => {
-      document.getElementById('drivers-grid').innerHTML = `<div class="card"><p style="color:var(--red)">Could not load database JSON files.</p></div>`;
+      document.getElementById('list-container').innerHTML = `<div class="card"><p style="color:var(--red)">Could not load database JSON files.</p></div>`;
     });
   </script>
 </body>

@@ -3,115 +3,191 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>SpiderRGB — Lightweight Native Rust RGB Controller</title>
-  <meta name="description" content="Single-file native Rust RGB controller for Windows with live progress bar light strips, modular device databases, and optional OpenRGB SDK bridge." />
+  <title>SpiderRGB — One app for every RGB device</title>
+  <meta name="description" content="Lightweight native Rust RGB controller for Windows. Zero vendor bloat, live progress bar strips, modular device databases, and optional OpenRGB SDK bridge." />
   <link rel="stylesheet" href="styles.css" />
   <link rel="icon" type="image/png" href="assets/SpiderRGB.png" />
 </head>
 <body>
   <header class="nav">
     <div class="container nav-inner">
-      <a class="brand" href="index.html">
-        <img src="assets/SpiderRGB.png" alt="SpiderRGB logo" />
-        <span>SpiderRGB</span>
-      </a>
-      <nav class="nav-links">
-        <a class="active" href="index.html">Home</a>
-        <a href="supported.html">Supported Devices</a>
-        <a href="request.html">Request Support</a>
-        <a href="https://github.com/AnirbanBiswasGamer/SpiderRGB" target="_blank" rel="noopener">GitHub</a>
-      </nav>
+      <div class="nav-left">
+        <a class="brand" href="index.html">
+          <img src="assets/SpiderRGB.png" alt="SpiderRGB" />
+          <span>SpiderRGB</span>
+        </a>
+        <nav class="nav-links">
+          <a href="supported.html">Supported Devices</a>
+          <a href="request.html">Request Support</a>
+          <a href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases" target="_blank" rel="noopener">
+            Download <span class="nav-tag">Portable</span>
+          </a>
+        </nav>
+      </div>
+      <div class="nav-right">
+        <a class="icon-link" href="https://github.com/AnirbanBiswasGamer/SpiderRGB" target="_blank" rel="noopener" aria-label="GitHub">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.55 0-.27-.01-1.17-.02-2.12-3.2.69-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.69 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a10.96 10.96 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.55C20.21 21.39 23.5 17.08 23.5 12 23.5 5.65 18.35.5 12 .5z"/></svg>
+        </a>
+        <a class="btn btn-primary btn-sm" href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases" target="_blank" rel="noopener">Download EXE</a>
+      </div>
     </div>
   </header>
 
-  <main class="container">
+  <main>
     <section class="hero">
-      <div class="hero-badge">Open-source • Native Rust • Single-EXE Portable</div>
-      <h1>One tiny RGB controller.<br /><span>Zero vendor bloat.</span></h1>
-      <p>
-        SpiderRGB controls motherboards, coolers, GPUs, peripherals, and ARGB light strips from a ~1.1 MB Windows binary — complete with live download/copy/render progress bars, telemetry gauges, music sync, and an optional OpenRGB SDK bridge.
-      </p>
-      <div class="hero-actions">
-        <a class="btn btn-primary" href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases" target="_blank" rel="noopener">Download SpiderRGB</a>
-        <a class="btn" href="supported.html">Supported Devices</a>
-        <a class="btn" href="request.html">Request Device Support</a>
-      </div>
-
-      <div class="stats">
-        <div class="stat">
-          <strong>~1.1 MB</strong>
-          <span>Single portable EXE</span>
+      <div class="container">
+        <div class="status-pill">
+          <span class="status-dot"></span>
+          <span>Free · Open source · No vendor software</span>
         </div>
-        <div class="stat">
-          <strong id="stat-drivers">6</strong>
-          <span>Native &amp; bridged drivers</span>
-        </div>
-        <div class="stat">
-          <strong id="stat-models">82</strong>
-          <span>ARGB fan/strip/AIO presets</span>
-        </div>
-        <div class="stat">
-          <strong>GPL-3.0</strong>
-          <span>No kernel drivers bundled</span>
-        </div>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="section-head">
-        <div>
-          <h2>Built to stay modular</h2>
-          <p class="lead">Add new fans, LED counts, and compatible VID:PIDs with plain JSON — no rebuild required.</p>
-        </div>
-      </div>
-      <div class="grid-3">
-        <article class="card">
-          <h3>Master Mode Zone Editor</h3>
-          <p>Every RGB device can adopt any of 14 modes: Solid, Paint, Rainbow, Comet, Fire, Music Spectrum, Progress Bar, Telemetry Gauge, and more.</p>
-        </article>
-        <article class="card">
-          <h3>Progress Bar Light Strips</h3>
-          <p>Turn any ARGB strip or ring into a live indicator for Steam downloads, Windows file copies, renders, or custom CLI scripts via <code>--progress</code>.</p>
-        </article>
-        <article class="card">
-          <h3>Modular Hardware Database</h3>
-          <p>Drop updated <code>hardware_db.json</code> or <code>compatibility.json</code> files beside <code>SpiderRGB.exe</code> to expand device presets instantly.</p>
-        </article>
-      </div>
-    </section>
-
-    <section class="section">
-      <div class="card">
-        <div class="section-head" style="margin-bottom: 12px;">
-          <div>
-            <h2>Device not supported yet?</h2>
-            <p class="lead">Run a passive, privacy-safe probe and submit it in under a minute — just like OpenMouse.</p>
-          </div>
-          <a class="btn btn-primary" href="request.html">Open Support Portal</a>
-        </div>
-        <pre>SpiderRGB.exe --probe</pre>
-        <p class="mt-2" style="color: var(--muted); font-size: 0.88rem;">
-          Writes a sanitized <code>spiderrgb_probe.json</code> beside the executable (VID, PID, usage page, report lengths, motherboard &amp; GPU — zero usernames, paths, or serial numbers).
+        <h1>One app for every RGB device.</h1>
+        <p class="lead">
+          Native Rust RGB control for motherboards, coolers, GPUs, mice, and ARGB strips in a single ~1.1 MB executable — with live progress bars, telemetry gauges, and zero background bloat.
         </p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases" target="_blank" rel="noopener">Download SpiderRGB →</a>
+          <a class="btn" href="request.html">Check your device</a>
+        </div>
+        <p class="hero-note">Windows 10 / 11 (x64) · Portable single-file binary · No kernel drivers bundled</p>
+      </div>
+    </section>
+
+    <section class="brands-strip">
+      <div class="container">
+        <p>
+          Works with <a href="supported.html" id="reach-drivers">6 drivers</a> &amp; <a href="supported.html" id="reach-models">82 presets</a> across popular hardware brands.
+        </p>
+        <div class="brand-row">
+          <span>MSI</span>
+          <span>AMD</span>
+          <span>NVIDIA</span>
+          <span>ASUS</span>
+          <span>Logitech</span>
+          <span>Lian Li</span>
+          <span>Corsair</span>
+          <span>Phanteks</span>
+          <span>ARCTIC</span>
+          <span>Cooler Master</span>
+          <span>DeepCool</span>
+          <span>Thermalright</span>
+          <span>NZXT</span>
+          <span>be quiet!</span>
+          <span>Fractal</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="container split">
+      <div>
+        <div class="eyebrow">Built to replace the vendor apps</div>
+        <h2>Zero bloat.<br />Every effect everywhere.</h2>
+        <div class="feat-list">
+          <div class="feat-item">
+            <div class="feat-icon">⚡</div>
+            <div>
+              <h3>Tiny native Rust binary</h3>
+              <p>Starts instantly in a single ~1.1 MB portable EXE. Uses minimal RAM and pauses animations cleanly when minimized or idle.</p>
+            </div>
+          </div>
+          <div class="feat-item">
+            <div class="feat-icon">▬</div>
+            <div>
+              <h3>Progress bar light strips</h3>
+              <p>Every ARGB strip, ring, or zone can turn into a live progress bar for Steam downloads, file copies, renders, or CLI scripts.</p>
+            </div>
+          </div>
+          <div class="feat-item">
+            <div class="feat-icon">{ }</div>
+            <div>
+              <h3>Modular &amp; open source</h3>
+              <p>Plain JSON hardware databases (<code>hardware_db.json</code>, <code>compatibility.json</code>) load beside the EXE — update presets without rebuilding.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="window-frame">
+        <div class="window-bar">
+          <span class="win-dot"></span>
+          <span class="win-dot"></span>
+          <span class="win-dot"></span>
+          <span class="win-title">SpiderRGB Studio — Master Mode Zone Editor</span>
+        </div>
+        <img src="assets/app_preview.png" alt="SpiderRGB Master Mode Zone Editor showing interactive LED strip preview and Progress Bar mode" />
+      </div>
+    </section>
+
+    <section class="container">
+      <div class="banner">
+        <div>
+          <div class="eyebrow">OPENRGB SDK BRIDGE</div>
+          <h2>Need 500+ more devices?</h2>
+          <p>Enable the optional local OpenRGB SDK bridge inside Settings (OFF by default) to drive any device OpenRGB supports with all 14 SpiderRGB Master Modes.</p>
+        </div>
+        <a class="btn" href="supported.html">View compatibility →</a>
+      </div>
+    </section>
+
+    <section class="cta-band">
+      <div class="container">
+        <h2>See it for yourself</h2>
+        <p>Run a passive probe, check your hardware, or download the single-file portable build.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases" target="_blank" rel="noopener">Download SpiderRGB →</a>
+          <a class="btn" href="request.html">Request device support</a>
+        </div>
       </div>
     </section>
   </main>
 
   <footer class="container footer">
-    <span>SpiderRGB — GPL-3.0-or-later open-source project.</span>
-    <div style="display:flex; gap:16px;">
-      <a href="supported.html">Supported Devices</a>
-      <a href="request.html">Request Support</a>
-      <a href="https://github.com/AnirbanBiswasGamer/SpiderRGB" target="_blank" rel="noopener">GitHub</a>
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="index.html">
+          <img src="assets/SpiderRGB.png" alt="SpiderRGB" />
+          <span>SpiderRGB</span>
+        </a>
+        <p class="mt-2" style="color:var(--muted); font-size:0.86rem; max-width:260px;">
+          Lightweight native Rust RGB controller with universal progress bar strips.
+        </p>
+      </div>
+      <div>
+        <h4>Explore</h4>
+        <ul>
+          <li><a href="supported.html">Supported Devices</a></li>
+          <li><a href="request.html">Request Support</a></li>
+          <li><a href="https://github.com/AnirbanBiswasGamer/SpiderRGB/releases" target="_blank" rel="noopener">Downloads</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Hardware</h4>
+        <ul>
+          <li><a href="supported.html#drivers">Native Drivers</a></li>
+          <li><a href="supported.html#models">ARGB Hardware DB</a></li>
+          <li><a href="request.html">Upload Probe JSON</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Community</h4>
+        <ul>
+          <li><a href="https://github.com/AnirbanBiswasGamer/SpiderRGB" target="_blank" rel="noopener">GitHub Repository</a></li>
+          <li><a href="https://github.com/AnirbanBiswasGamer/SpiderRGB/issues" target="_blank" rel="noopener">Issues &amp; Requests</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="watermark">SpiderRGB</div>
+    <div class="footer-bottom">
+      <span>SpiderRGB · Open-source hardware control</span>
+      <span>GPL-3.0-or-later · Zero telemetry · Zero vendor bloat</span>
     </div>
   </footer>
 
   <script>
     fetch('data/compatibility.json').then(r => r.json()).then(d => {
-      document.getElementById('stat-drivers').textContent = d.length;
+      document.getElementById('reach-drivers').textContent = `${d.length} drivers`;
     }).catch(() => {});
     fetch('data/hardware_db.json').then(r => r.json()).then(d => {
-      document.getElementById('stat-models').textContent = d.filter(x => x.id !== 'unused').length;
+      const n = d.filter(x => x.id !== 'unused').length;
+      document.getElementById('reach-models').textContent = `${n} presets`;
     }).catch(() => {});
   </script>
 </body>

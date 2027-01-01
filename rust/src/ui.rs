@@ -264,6 +264,7 @@ enum HitId {
     HeaderRescan,
     HeaderAllOff,
     BackToDevices,
+    BackFromSubpage,
     TileWizard,
     // Devices & Zone Inspector
     LightingMasterToggle,
@@ -1328,8 +1329,20 @@ impl AppState {
         subtitle: &str,
         show_actions: bool,
     ) -> f32 {
-        self.draw_text(rt, br, title, &self.fonts.h1, RectF::new(area.x, area.y, area.w - 230.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
-        self.draw_text(rt, br, subtitle, &self.fonts.body, RectF::new(area.x, area.y + 38.0, area.w - 20.0, 22.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
+        let back_r = RectF::new(area.x, area.y + 8.0, 38.0, 38.0);
+        let bhov = self.hover_id == Some(HitId::BackFromSubpage);
+        self.fill_card(rt, br, back_r, 10.0, if bhov { rgba(255, 255, 255, 0.14) } else { rgba(255, 255, 255, 0.06) }, rgba(255, 255, 255, if bhov { 0.24 } else { 0.12 }));
+        unsafe {
+            br.SetColor(&c4(TEXT_PRIMARY));
+            let (cx, cy) = (back_r.x + 19.0, back_r.y + 19.0);
+            rt.DrawLine(D2D_POINT_2F { X: cx + 3.0, Y: cy - 6.0 }, D2D_POINT_2F { X: cx - 3.5, Y: cy }, br, 2.0, self.round_stroke.as_ref());
+            rt.DrawLine(D2D_POINT_2F { X: cx - 3.5, Y: cy }, D2D_POINT_2F { X: cx + 3.0, Y: cy + 6.0 }, br, 2.0, self.round_stroke.as_ref());
+        }
+        if bhov { self.hover_tooltip = Some(("Back", back_r)); }
+        self.hit_boxes.push(HitBox { rect: back_r, id: HitId::BackFromSubpage });
+
+        self.draw_text(rt, br, title, &self.fonts.h1, RectF::new(area.x + 52.0, area.y, area.w - 282.0, 36.0), c4(TEXT_PRIMARY), DWRITE_TEXT_ALIGNMENT_LEADING);
+        self.draw_text(rt, br, subtitle, &self.fonts.body, RectF::new(area.x + 52.0, area.y + 38.0, area.w - 282.0, 22.0), c4(TEXT_SUB), DWRITE_TEXT_ALIGNMENT_LEADING);
         if show_actions {
             self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 196.0, area.y + 4.0, 108.0, 32.0), "Discover", 0, HitId::StartDiscoveryBtn);
             self.draw_glass_button(rt, br, RectF::new(area.x + area.w - 80.0, area.y + 4.0, 80.0, 32.0), "All off", 2, HitId::HeaderAllOff);
@@ -2691,13 +2704,19 @@ impl AppState {
             HitId::CapMax => unsafe { let _ = ShowWindow(self.hwnd, if IsZoomed(self.hwnd).as_bool() { SW_RESTORE } else { SW_MAXIMIZE }); },
             HitId::CapClose => { if self.engine.snapshot_state().minimize_to_tray_on_close { self.hide_to_tray(); } else { self.exit_cleanly(); } }
             HitId::Nav(pg) => {
-                if pg == Page::Devices && self.page == Page::Devices {
+                if pg == Page::Devices {
                     self.in_profile = false;
-                } else if pg == Page::Devices {
-                    self.in_profile = false;
+                    self.editing_zone = false;
+                    self.page = Page::Devices;
+                } else if self.page == pg {
+                    self.page = Page::Devices;
+                } else {
+                    self.page = pg;
                 }
-                self.page = pg;
-                self.editing_zone = false;
+                self.scroll_y = 0.0;
+            }
+            HitId::BackFromSubpage => {
+                self.page = Page::Devices;
                 self.scroll_y = 0.0;
             }
             HitId::BackToProfiles => { self.in_profile = false; self.editing_zone = false; self.scroll_y = 0.0; }
